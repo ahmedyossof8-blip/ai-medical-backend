@@ -79,12 +79,20 @@ def _load_pipeline():
         pipeline.MODEL_PATH = abs_model_path
         pipeline.yolo_model = pipeline.YOLO(abs_model_path, task="detect")
 
-    logger.info(
-        "Loaded AI pipeline from %s (DB: %s, indexed medicines: %d)",
-        pipeline_dir,
-        pipeline.DB_PATH,
-        len(getattr(pipeline, "MED_KEYS", [])),
-    )
+    database_url = os.getenv("DATABASE_URL", "").strip()
+    if database_url:
+        logger.info(
+            "Loaded AI pipeline from %s (DB: Supabase PostgreSQL, indexed medicines: %d)",
+            pipeline_dir,
+            len(getattr(pipeline, "MED_KEYS", [])),
+        )
+    else:
+        logger.info(
+            "Loaded AI pipeline from %s (DB: %s, indexed medicines: %d)",
+            pipeline_dir,
+            pipeline.DB_PATH,
+            len(getattr(pipeline, "MED_KEYS", [])),
+        )
     return pipeline
 
 
