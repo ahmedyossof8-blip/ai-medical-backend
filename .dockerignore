@@ -1,0 +1,23 @@
+# Exclude local SQLite databases and archives from stateless backend image
+*.db
+*.db-wal
+*.db-shm
+*.db.gz
+medicines_pro.db
+medicines_pro_fixed.db.gz
+ai_worker/medicines_pro.db
+
+# Exclude local uploads, secrets, and caches
+uploads/
+.env
+.env.*
+!.env.example
+__pycache__/
+**/*.py[cod]
+**/.venv
+**/venv
+**/*.log
+ai_worker/
+fly.toml
+.git
+.vscode

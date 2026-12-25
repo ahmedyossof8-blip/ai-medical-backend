@@ -1,0 +1,62 @@
+services:
+  ai_worker:
+    build:
+      context: ./ai_worker
+      dockerfile: Dockerfile
+    container_name: medical_ai_worker
+    restart: unless-stopped
+    environment:
+      AI_PIPELINE_DIR: /data
+      DB_PATH: /data/medicines_pro.db
+      AI_WORKER_PORT: "8001"
+      LOG_LEVEL: INFO
+    volumes:
+      # Mount parent directory containing pipeline.py, best.onnx, and medicines_pro.db
+      - ../:/data
+    ports:
+      - "8001:8001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/internal/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: medical_ai_api
+    restart: unless-stopped
+    depends_on:
+      ai_worker:
+        condition: service_healthy
+    environment:
+      APP_ENV: production
+      PORT: "8080"
+      DB_PATH: /data/medicines_pro.db
+      JWT_SECRET: ${JWT_SECRET:-change-this-in-production-to-a-secure-secret}
+      JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-24h}
+      JWT_REFRESH_TTL: ${JWT_REFRESH_TTL:-168h}
+      AI_WORKER_URL: http://ai_worker:8001
+      AI_WORKER_TIMEOUT: 60s
+      UPLOAD_DIR: /app/uploads
+      BASE_URL: ${BASE_URL:-http://localhost:8080}
+      SCAN_RATE_LIMIT_MAX: ${SCAN_RATE_LIMIT_MAX:-20}
+      SCAN_RATE_LIMIT_WINDOW: ${SCAN_RATE_LIMIT_WINDOW:-1m}
+      CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-*}
+    volumes:
+      # Share the same /data bind mount so SQLite WAL (-wal / -shm) files remain consistent
+      - ../:/data
+      - scan_uploads:/app/uploads
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  scan_uploads:
+

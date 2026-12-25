@@ -1,0 +1,9 @@
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+python-multipart>=0.0.12
+ultralytics>=8.3.0
+rapidocr-onnxruntime>=1.4.0
+onnxruntime>=1.19.0
+opencv-python-headless>=4.10.0
+rapidfuzz>=3.10.0
+

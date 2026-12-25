@@ -1,0 +1,2367 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ai Medical | المساعد الدوائي الذكي</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap"
+        rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        :root {
+            --bg-page: #141918;
+            --bg-surface: #1C2321;
+            --bg-subtle: #232C29;
+            --border: #2E3A36;
+            --border-strong: #3C4B46;
+            --text-primary: #E7ECEA;
+            --text-secondary: #9AA8A3;
+            --accent: #2A9D8F;
+            --accent-hover: #218276;
+            --accent-text: #0B1412;
+            --accent-soft: rgba(42, 157, 143, 0.14);
+            --safe-text: #5EEAD4;
+            --safe-bg: rgba(42, 157, 143, 0.14);
+            --safe-border: rgba(42, 157, 143, 0.3);
+            --warn-text: #FCD34D;
+            --warn-bg: rgba(217, 119, 6, 0.14);
+            --warn-border: rgba(217, 119, 6, 0.3);
+            --danger-text: #FCA5A5;
+            --danger-bg: rgba(220, 38, 38, 0.14);
+            --danger-border: rgba(220, 38, 38, 0.3);
+            --radius-card: 12px;
+            --radius-control: 8px;
+            --font-sans: "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
+            --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+        }
+
+        html {
+            color-scheme: dark;
+        }
+
+        html,
+        body {
+            min-height: 100%;
+            background-color: var(--bg-page);
+            color: var(--text-primary);
+            font-family: var(--font-sans);
+            font-size: 15px;
+            line-height: 1.6;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        button,
+        input,
+        select {
+            font-family: inherit;
+            font-size: inherit;
+        }
+
+        button {
+            cursor: pointer;
+            border: none;
+            background: none;
+            color: inherit;
+        }
+
+        .mono {
+            font-family: var(--font-mono);
+            direction: ltr;
+            unicode-bidi: isolate;
+        }
+
+        .topbar {
+            position: sticky;
+            top: 0;
+            z-index: 40;
+            height: 64px;
+            background: var(--bg-surface);
+            border-bottom: 1px solid var(--border);
+        }
+
+        .topbar-inner {
+            max-width: 1120px;
+            height: 100%;
+            margin: 0 auto;
+            padding: 0 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+
+        .brand-icon {
+            width: 34px;
+            height: 34px;
+            border-radius: 8px;
+            background: var(--accent);
+            color: var(--accent-text);
+            display: grid;
+            place-items: center;
+            flex-shrink: 0;
+        }
+
+        .brand-name {
+            font-size: 1.05rem;
+            font-weight: 700;
+            letter-spacing: -0.01em;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--border-strong);
+            display: inline-block;
+            transition: background-color 0.2s ease;
+        }
+
+        .status-dot.online {
+            background: #2A9D8F;
+        }
+
+        .status-dot.offline {
+            background: #DC2626;
+        }
+
+        .nav-tabs {
+            display: flex;
+            align-items: center;
+            background: var(--bg-subtle);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-control);
+            padding: 3px;
+            gap: 2px;
+        }
+
+        .nav-tab {
+            min-height: 36px;
+            padding: 6px 14px;
+            border-radius: 6px;
+            font-size: 0.9rem;
+            font-weight: 500;
+            color: var(--text-secondary);
+            transition: background-color 0.15s ease, color 0.15s ease;
+            white-space: nowrap;
+        }
+
+        .nav-tab:hover {
+            color: var(--text-primary);
+        }
+
+        .nav-tab.active {
+            background: var(--bg-surface);
+            color: var(--safe-text);
+            font-weight: 600;
+        }
+
+        .account-area {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+
+        .user-chip {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 12px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius-control);
+            background: var(--bg-page);
+            font-size: 0.875rem;
+            font-weight: 500;
+            color: var(--text-primary);
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            min-height: 40px;
+            padding: 0 16px;
+            border-radius: var(--radius-control);
+            font-weight: 600;
+            font-size: 0.92rem;
+            transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+        }
+
+        .btn-primary {
+            background: var(--accent);
+            color: var(--accent-text);
+            border: 1px solid var(--accent);
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background: var(--accent-hover);
+            border-color: var(--accent-hover);
+        }
+
+        .btn-primary:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .btn-secondary {
+            background: var(--bg-subtle);
+            color: var(--text-primary);
+            border: 1px solid var(--border);
+        }
+
+        .btn-secondary:hover:not(:disabled) {
+            background: var(--bg-surface);
+            border-color: var(--border-strong);
+        }
+
+        .btn-ghost {
+            min-height: 36px;
+            padding: 0 10px;
+            color: var(--text-secondary);
+            border: 1px solid var(--border);
+            background: var(--bg-subtle);
+            font-size: 0.85rem;
+        }
+
+        .btn-ghost:hover {
+            color: var(--danger-text);
+            border-color: var(--danger-border);
+            background: var(--danger-bg);
+        }
+
+        .btn-danger-ghost {
+            min-height: 34px;
+            padding: 0 12px;
+            font-size: 0.84rem;
+            font-weight: 600;
+            color: var(--danger-text);
+            background: var(--danger-bg);
+            border: 1px solid var(--danger-border);
+            border-radius: var(--radius-control);
+        }
+
+        .btn-danger-ghost:hover:not(:disabled) {
+            background: rgba(220, 38, 38, 0.24);
+        }
+
+        .main-container {
+            max-width: 1120px;
+            margin: 0 auto;
+            padding: 28px 20px 56px;
+        }
+
+        .view-section {
+            display: none;
+        }
+
+        .view-section.active {
+            display: block;
+        }
+
+        .view-header {
+            margin-bottom: 20px;
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .view-title {
+            font-size: 1.35rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            letter-spacing: -0.01em;
+        }
+
+        .view-subtitle {
+            font-size: 0.92rem;
+            color: var(--text-secondary);
+            margin-top: 2px;
+        }
+
+        .card {
+            background: var(--bg-surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-card);
+        }
+
+        .scanner-grid {
+            display: grid;
+            grid-template-columns: minmax(320px, 430px) 1fr;
+            gap: 20px;
+            align-items: start;
+        }
+
+        .panel {
+            padding: 22px;
+        }
+
+        .panel-title {
+            font-size: 1rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            margin-bottom: 4px;
+        }
+
+        .panel-desc {
+            font-size: 0.875rem;
+            color: var(--text-secondary);
+            margin-bottom: 18px;
+        }
+
+        .upload-slots {
+            display: grid;
+            gap: 14px;
+            margin-bottom: 18px;
+        }
+
+        .upload-slot {
+            position: relative;
+            border: 1.5px dashed var(--border-strong);
+            border-radius: var(--radius-card);
+            background: var(--bg-page);
+            padding: 18px 16px;
+            text-align: center;
+            transition: border-color 0.15s ease, background-color 0.15s ease;
+            cursor: pointer;
+            min-height: 136px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+
+        .upload-slot:hover,
+        .upload-slot.drag-over {
+            border-color: var(--accent);
+            background: var(--accent-soft);
+        }
+
+        .upload-slot.has-file {
+            border-style: solid;
+            border-color: var(--border);
+            background: var(--bg-surface);
+            padding: 10px;
+            cursor: default;
+        }
+
+        .upload-slot input[type="file"] {
+            display: none;
+        }
+
+        .slot-label {
+            font-size: 0.92rem;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .slot-badge {
+            display: inline-block;
+            font-size: 0.75rem;
+            font-weight: 600;
+            padding: 2px 8px;
+            border-radius: 999px;
+            margin-right: 4px;
+        }
+
+        .slot-badge.required {
+            background: var(--accent-soft);
+            color: var(--safe-text);
+            border: 1px solid var(--safe-border);
+        }
+
+        .slot-badge.optional {
+            background: var(--bg-subtle);
+            color: var(--text-secondary);
+        }
+
+        .slot-hint {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+        }
+
+        .preview-wrap {
+            width: 100%;
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            text-align: right;
+        }
+
+        .preview-thumb {
+            width: 84px;
+            height: 84px;
+            object-fit: cover;
+            border-radius: var(--radius-control);
+            border: 1px solid var(--border);
+            flex-shrink: 0;
+            background: var(--bg-page);
+        }
+
+        .preview-meta {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .preview-name {
+            font-size: 0.88rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .preview-size {
+            font-size: 0.78rem;
+            color: var(--text-secondary);
+            margin-top: 2px;
+        }
+
+        .remove-img-btn {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            background: var(--bg-subtle);
+            border: 1px solid var(--border);
+            color: var(--text-primary);
+            font-size: 1rem;
+            line-height: 1;
+            display: grid;
+            place-items: center;
+            transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+        }
+
+        .remove-img-btn:hover {
+            background: var(--danger-bg);
+            border-color: var(--danger-border);
+            color: var(--danger-text);
+        }
+
+        .analyze-btn {
+            width: 100%;
+            min-height: 46px;
+            font-size: 0.96rem;
+        }
+
+        .spinner {
+            width: 16px;
+            height: 16px;
+            border: 2px solid rgba(11, 20, 18, 0.25);
+            border-top-color: var(--accent-text);
+            border-radius: 50%;
+            animation: spin 0.7s linear infinite;
+            display: inline-block;
+        }
+
+        .spinner.dark {
+            border-color: rgba(42, 157, 143, 0.22);
+            border-top-color: var(--accent);
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        .inline-alert {
+            margin-top: 14px;
+            padding: 10px 14px;
+            border-radius: var(--radius-control);
+            font-size: 0.88rem;
+            font-weight: 500;
+            display: none;
+        }
+
+        .inline-alert.show {
+            display: block;
+        }
+
+        .inline-alert.error {
+            background: var(--danger-bg);
+            color: var(--danger-text);
+            border: 1px solid var(--danger-border);
+        }
+
+        .inline-alert.warn {
+            background: var(--warn-bg);
+            color: var(--warn-text);
+            border: 1px solid var(--warn-border);
+        }
+
+        .empty-report {
+            padding: 48px 24px;
+            text-align: center;
+            color: var(--text-secondary);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .empty-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+            background: var(--bg-subtle);
+            color: var(--accent);
+            display: grid;
+            place-items: center;
+            margin-bottom: 4px;
+        }
+
+        .report-header {
+            padding-bottom: 18px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .report-title-row {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .med-brand {
+            font-size: 1.35rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            line-height: 1.3;
+        }
+
+        .med-submeta {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-top: 4px;
+            font-size: 0.86rem;
+            color: var(--text-secondary);
+        }
+
+        .pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            border: 1px solid var(--border);
+            background: var(--bg-page);
+            color: var(--text-primary);
+            white-space: nowrap;
+        }
+
+        .pill.accent {
+            background: var(--safe-bg);
+            border-color: var(--safe-border);
+            color: var(--safe-text);
+        }
+
+        .expiry-banner {
+            padding: 12px 14px;
+            border-radius: var(--radius-control);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            font-weight: 600;
+            font-size: 0.92rem;
+        }
+
+        .expiry-banner.safe {
+            background: var(--safe-bg);
+            color: var(--safe-text);
+            border: 1px solid var(--safe-border);
+        }
+
+        .expiry-banner.warn {
+            background: var(--warn-bg);
+            color: var(--warn-text);
+            border: 1px solid var(--warn-border);
+        }
+
+        .expiry-banner.expired {
+            background: var(--danger-bg);
+            color: var(--danger-text);
+            border: 1px solid var(--danger-border);
+        }
+
+        .expiry-banner.unknown {
+            background: var(--bg-subtle);
+            color: var(--text-secondary);
+            border: 1px solid var(--border);
+        }
+
+        .report-section {
+            padding: 18px 0;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .report-section:last-of-type {
+            border-bottom: none;
+        }
+
+        .section-label {
+            font-size: 0.86rem;
+            font-weight: 700;
+            color: var(--text-secondary);
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.02em;
+        }
+
+        .tag-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .ingredient-tag {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 12px;
+            border-radius: var(--radius-control);
+            background: var(--bg-page);
+            border: 1px solid var(--border);
+            font-size: 0.88rem;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .ingredient-strength {
+            font-family: var(--font-mono);
+            font-size: 0.8rem;
+            color: var(--safe-text);
+            background: var(--accent-soft);
+            padding: 1px 6px;
+            border-radius: 4px;
+        }
+
+        .dosage-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .dosage-row {
+            display: grid;
+            grid-template-columns: 150px 1fr;
+            gap: 12px;
+            padding: 12px 14px;
+            border-radius: var(--radius-control);
+            background: var(--bg-page);
+            border: 1px solid var(--border);
+            align-items: start;
+        }
+
+        .dosage-age {
+            font-size: 0.86rem;
+            font-weight: 700;
+            color: var(--safe-text);
+        }
+
+        .dosage-age-sub {
+            font-size: 0.78rem;
+            color: var(--text-secondary);
+            font-weight: 400;
+            margin-top: 2px;
+        }
+
+        .dosage-text {
+            font-size: 0.88rem;
+            color: var(--text-primary);
+            line-height: 1.55;
+        }
+
+        .dosage-max {
+            margin-top: 4px;
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+        }
+
+        .alt-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 7px 12px;
+            border-radius: var(--radius-control);
+            background: var(--bg-subtle);
+            border: 1px solid var(--border);
+            font-size: 0.86rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+        }
+
+        .alt-chip:hover {
+            border-color: var(--safe-border);
+            background: var(--accent-soft);
+            color: var(--safe-text);
+        }
+
+        .warning-box {
+            padding: 12px 14px;
+            border-radius: var(--radius-control);
+            background: var(--warn-bg);
+            border: 1px solid var(--warn-border);
+            color: var(--warn-text);
+            font-size: 0.86rem;
+            line-height: 1.6;
+        }
+
+        .telemetry-footer {
+            padding-top: 14px;
+            border-top: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+        }
+
+        .search-bar-card {
+            padding: 18px;
+            margin-bottom: 18px;
+        }
+
+        .search-form {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .input {
+            width: 100%;
+            min-height: 44px;
+            padding: 0 14px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius-control);
+            background: var(--bg-subtle);
+            color: var(--text-primary);
+            font-size: 0.95rem;
+            outline: none;
+            transition: border-color 0.15s ease;
+        }
+
+        .input::placeholder {
+            color: var(--text-secondary);
+        }
+
+        .input:focus {
+            border-color: var(--accent);
+        }
+
+        .search-results-list,
+        .history-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .result-row {
+            padding: 16px 18px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            flex-wrap: wrap;
+        }
+
+        .result-info {
+            flex: 1;
+            min-width: 220px;
+        }
+
+        .result-title {
+            font-size: 1rem;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .result-meta {
+            margin-top: 4px;
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .pagination-bar {
+            margin-top: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            font-size: 0.88rem;
+            color: var(--text-secondary);
+        }
+
+        .history-toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 16px;
+        }
+
+        .filter-pills {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .filter-pill {
+            min-height: 36px;
+            padding: 0 14px;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+            background: var(--bg-surface);
+            color: var(--text-secondary);
+            font-size: 0.86rem;
+            font-weight: 600;
+        }
+
+        .filter-pill.active {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: var(--accent-text);
+        }
+
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 0.78rem;
+            font-weight: 600;
+        }
+
+        .status-badge.safe {
+            background: var(--safe-bg);
+            color: var(--safe-text);
+            border: 1px solid var(--safe-border);
+        }
+
+        .status-badge.warn {
+            background: var(--warn-bg);
+            color: var(--warn-text);
+            border: 1px solid var(--warn-border);
+        }
+
+        .status-badge.expired {
+            background: var(--danger-bg);
+            color: var(--danger-text);
+            border: 1px solid var(--danger-border);
+        }
+
+        .status-badge.unknown {
+            background: var(--bg-subtle);
+            color: var(--text-secondary);
+            border: 1px solid var(--border);
+        }
+
+        .gate-card {
+            padding: 40px 24px;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 80;
+            background: rgba(10, 14, 13, 0.72);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .modal-backdrop.open {
+            display: flex;
+        }
+
+        .modal-card {
+            width: 100%;
+            max-width: 440px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-card);
+            overflow: hidden;
+        }
+
+        .modal-card.wide {
+            max-width: 680px;
+            max-height: 88vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .modal-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .modal-title {
+            font-size: 1.05rem;
+            font-weight: 700;
+        }
+
+        .close-btn {
+            width: 32px;
+            height: 32px;
+            border-radius: 6px;
+            color: var(--text-secondary);
+            display: grid;
+            place-items: center;
+            font-size: 1.25rem;
+        }
+
+        .close-btn:hover {
+            background: var(--bg-subtle);
+            color: var(--text-primary);
+        }
+
+        .modal-body {
+            padding: 20px;
+            overflow-y: auto;
+        }
+
+        .auth-tabs {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            background: var(--bg-subtle);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-control);
+            padding: 3px;
+            margin-bottom: 18px;
+        }
+
+        .auth-tab {
+            min-height: 38px;
+            border-radius: 6px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+        }
+
+        .auth-tab.active {
+            background: var(--bg-surface);
+            color: var(--safe-text);
+        }
+
+        .form-group {
+            margin-bottom: 14px;
+        }
+
+        .form-label {
+            display: block;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 6px;
+        }
+
+        .toast-region {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            max-width: 340px;
+        }
+
+        .toast {
+            padding: 12px 16px;
+            border-radius: var(--radius-control);
+            background: var(--bg-subtle);
+            border: 1px solid var(--border);
+            color: var(--text-primary);
+            font-size: 0.88rem;
+            font-weight: 500;
+        }
+
+        .toast.error {
+            background: var(--bg-surface);
+            border-color: var(--danger-border);
+            color: var(--danger-text);
+        }
+
+        @media (max-width: 840px) {
+            .topbar {
+                height: auto;
+                padding: 10px 0;
+            }
+
+            .topbar-inner {
+                flex-wrap: wrap;
+                gap: 10px;
+            }
+
+            .nav-tabs {
+                order: 3;
+                width: 100%;
+                justify-content: space-between;
+            }
+
+            .nav-tab {
+                flex: 1;
+                text-align: center;
+                min-height: 44px;
+                padding: 6px 8px;
+                font-size: 0.85rem;
+            }
+
+            .btn {
+                min-height: 44px;
+            }
+
+            .scanner-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .dosage-row {
+                grid-template-columns: 1fr;
+                gap: 4px;
+            }
+
+            .search-form {
+                flex-direction: column;
+                align-items: stretch;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <div class="brand">
+                <div class="brand-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+                        stroke-linecap="round">
+                        <path d="M12 5v14M5 12h14" />
+                    </svg>
+                </div>
+                <div class="brand-name">
+                    <span>Ai Medical</span>
+                    <span id="serverDot" class="status-dot" title="حالة الاتصال بالخادم"></span>
+                </div>
+            </div>
+
+            <nav class="nav-tabs" aria-label="التنقل الرئيسي">
+                <button type="button" class="nav-tab active" data-view="scanner">فحص الدواء</button>
+                <button type="button" class="nav-tab" data-view="search">البحث السريع</button>
+                <button type="button" class="nav-tab" data-view="history">سجل الفحوصات</button>
+            </nav>
+
+            <div id="accountArea" class="account-area"></div>
+        </div>
+    </header>
+
+    <main class="main-container">
+        <section id="view-scanner" class="view-section active">
+            <div class="view-header">
+                <div>
+                    <h1 class="view-title">فحص الدواء بالذكاء الاصطناعي</h1>
+                    <p class="view-subtitle">التقط أو ارفع صورة العبوة للتعرف على الدواء، المواد الفعالة، الجرعات، وحالة
+                        الصلاحية</p>
+                </div>
+            </div>
+
+            <div class="scanner-grid">
+                <div class="card panel">
+                    <h2 class="panel-title">صور العبوة</h2>
+                    <p class="panel-desc">يدعم صيغ JPEG و PNG و WEBP بحد أقصى <span class="mono">10MB</span> لكل صورة
+                    </p>
+
+                    <div class="upload-slots">
+                        <div id="frontSlot" class="upload-slot" tabindex="0" role="button"
+                            aria-label="رفع صورة وجه العلبة">
+                            <input id="frontInput" type="file" accept="image/jpeg,image/png,image/webp">
+                            <div id="frontEmpty">
+                                <div class="slot-label">
+                                    صورة وجه العلبة
+                                    <span class="slot-badge required">مطلوب</span>
+                                </div>
+                                <div class="slot-hint">اسحب الصورة هنا أو اضغط للاختيار</div>
+                            </div>
+                            <div id="frontPreview" class="preview-wrap" style="display:none;"></div>
+                        </div>
+
+                        <div id="sideSlot" class="upload-slot" tabindex="0" role="button"
+                            aria-label="رفع صورة تاريخ الانتهاء أو الشريط">
+                            <input id="sideInput" type="file" accept="image/jpeg,image/png,image/webp">
+                            <div id="sideEmpty">
+                                <div class="slot-label">
+                                    صورة تاريخ الانتهاء / الشريط
+                                    <span class="slot-badge optional">اختياري</span>
+                                </div>
+                                <div class="slot-hint">تساعد في قراءة تاريخ الصلاحية بدقة أعلى</div>
+                            </div>
+                            <div id="sidePreview" class="preview-wrap" style="display:none;"></div>
+                        </div>
+                    </div>
+
+                    <button id="analyzeBtn" type="button" class="btn btn-primary analyze-btn">تحليل الدواء الآن</button>
+                    <div id="scanAlert" class="inline-alert"></div>
+                </div>
+
+                <div id="reportCard" class="card panel">
+                    <div id="emptyReport" class="empty-report">
+                        <div class="empty-icon" aria-hidden="true">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path
+                                    d="M9 12h6M12 9v6M4 7V5a1 1 0 0 1 1-1h2M20 7V5a1 1 0 0 0-1-1h-2M4 17v2a1 1 0 0 0 1 1h2M20 17v2a1 1 0 0 1-1 1h-2" />
+                            </svg>
+                        </div>
+                        <div style="font-weight:700;color:var(--text-primary);font-size:1rem;">التقرير الدوائي السريري
+                        </div>
+                        <div style="max-width:360px;font-size:0.9rem;">قم برفع صورة وجه العلبة ثم اضغط على «تحليل الدواء
+                            الآن» لعرض التركيب الدوائي والجرعات والبدائل المتاحة.</div>
+                    </div>
+                    <div id="reportContent" style="display:none;"></div>
+                </div>
+            </div>
+        </section>
+
+        <section id="view-search" class="view-section">
+            <div class="view-header">
+                <div>
+                    <h1 class="view-title">البحث السريع في قاعدة البيانات</h1>
+                    <p class="view-subtitle">بحث فوري في <span class="mono">36,514</span> دواء بالاسم التجاري أو المادة
+                        الفعالة</p>
+                </div>
+            </div>
+
+            <div class="card search-bar-card">
+                <form id="searchForm" class="search-form">
+                    <input id="searchInput" class="input" type="search"
+                        placeholder="ابحث باسم الدواء أو المادة الفعالة (مثال: Panadol أو Amoxicillin)..."
+                        autocomplete="off">
+                    <button id="searchBtn" type="submit" class="btn btn-primary" style="min-width:130px;">بحث</button>
+                </form>
+            </div>
+
+            <div id="searchStatus" class="inline-alert"></div>
+            <div id="searchResults" class="search-results-list"></div>
+            <div id="searchPagination" class="pagination-bar" style="display:none;"></div>
+        </section>
+
+        <section id="view-history" class="view-section">
+            <div class="view-header">
+                <div>
+                    <h1 class="view-title">سجل الفحوصات وتنبيهات الصلاحية</h1>
+                    <p class="view-subtitle">متابعة الأدوية المفحوصة وتنبيهات انتهاء الصلاحية خلال 30 يوماً</p>
+                </div>
+            </div>
+
+            <div id="historyGuestGate" class="card gate-card" style="display:none;">
+                <div style="font-weight:700;font-size:1.05rem;color:var(--text-primary);">سجّل الدخول للوصول إلى خزانة
+                    الأدوية</div>
+                <p style="color:var(--text-secondary);max-width:420px;font-size:0.92rem;">يتم حفظ نتائج الفحص وتنبيهات
+                    انتهاء الصلاحية بشكل آمن ومرتبط بحسابك الشخصي.</p>
+                <button id="historyLoginBtn" type="button" class="btn btn-primary">تسجيل الدخول / إنشاء حساب</button>
+            </div>
+
+            <div id="historyAuthedPanel" style="display:none;">
+                <div class="history-toolbar">
+                    <div class="filter-pills">
+                        <button type="button" class="filter-pill active" data-history-filter="all">جميع
+                            الفحوصات</button>
+                        <button type="button" class="filter-pill" data-history-filter="expiring">منتهية أو تنتهي خلال 30
+                            يوم</button>
+                    </div>
+                    <button id="refreshHistoryBtn" type="button" class="btn btn-secondary">تحديث القائمة</button>
+                </div>
+
+                <div id="historyAlert" class="inline-alert"></div>
+                <div id="historyList" class="history-list"></div>
+                <div id="historyPagination" class="pagination-bar" style="display:none;"></div>
+            </div>
+        </section>
+    </main>
+
+    <div id="authModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h2 id="authModalTitle" class="modal-title">حساب Ai Medical</h2>
+                <button id="closeAuthModal" type="button" class="close-btn" aria-label="إغلاق">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="auth-tabs">
+                    <button type="button" class="auth-tab active" data-auth-tab="login">تسجيل الدخول</button>
+                    <button type="button" class="auth-tab" data-auth-tab="register">حساب جديد</button>
+                </div>
+
+                <form id="loginForm">
+                    <div class="form-group">
+                        <label class="form-label" for="loginEmail">البريد الإلكتروني</label>
+                        <input id="loginEmail" class="input" type="email" required placeholder="doctor@example.com">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="loginPassword">كلمة المرور</label>
+                        <input id="loginPassword" class="input" type="password" required minlength="8"
+                            placeholder="••••••••">
+                    </div>
+                    <div id="loginError" class="inline-alert error" style="margin-bottom:14px;"></div>
+                    <button id="loginSubmitBtn" type="submit" class="btn btn-primary" style="width:100%;">دخول</button>
+                </form>
+
+                <form id="registerForm" style="display:none;">
+                    <div class="form-group">
+                        <label class="form-label" for="regName">الاسم الكامل</label>
+                        <input id="regName" class="input" type="text" required minlength="2" placeholder="د. أحمد محمد">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="regEmail">البريد الإلكتروني</label>
+                        <input id="regEmail" class="input" type="email" required placeholder="doctor@example.com">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="regPassword">كلمة المرور (8 أحرف على الأقل)</label>
+                        <input id="regPassword" class="input" type="password" required minlength="8"
+                            placeholder="••••••••">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="regAgeGroup">الفئة العمرية الافتراضية</label>
+                        <select id="regAgeGroup" class="input">
+                            <option value="Adults">بالغين (Adults)</option>
+                            <option value="Children">أطفال (Children)</option>
+                            <option value="Infants">رضع (Infants)</option>
+                            <option value="Adolescents">مراهقون (Adolescents)</option>
+                            <option value="Elderly">كبار السن (Elderly)</option>
+                            <option value="General">عام (General)</option>
+                        </select>
+                    </div>
+                    <div id="registerError" class="inline-alert error" style="margin-bottom:14px;"></div>
+                    <button id="registerSubmitBtn" type="submit" class="btn btn-primary" style="width:100%;">إنشاء
+                        الحساب</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div id="medicineModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="medModalTitle">
+        <div class="modal-card wide">
+            <div class="modal-header">
+                <h2 id="medModalTitle" class="modal-title">تفاصيل الدواء</h2>
+                <button id="closeMedModal" type="button" class="close-btn" aria-label="إغلاق">&times;</button>
+            </div>
+            <div id="medModalBody" class="modal-body"></div>
+        </div>
+    </div>
+
+    <div id="toastRegion" class="toast-region" aria-live="polite"></div>
+
+    <script>
+        const API_BASE = 'http://localhost:8080/api/v1';
+        const HEALTH_URL = 'http://localhost:8080/health';
+        const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+        const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+        const state = {
+            activeView: 'scanner',
+            token: localStorage.getItem('ai_med_token') || '',
+            refreshToken: localStorage.getItem('ai_med_refresh_token') || '',
+            user: safeParseJSON(localStorage.getItem('ai_med_user')),
+            frontFile: null,
+            sideFile: null,
+            frontPreviewUrl: '',
+            sidePreviewUrl: '',
+            isAnalyzing: false,
+            searchQuery: '',
+            searchPage: 1,
+            historyFilter: 'all',
+            historyPage: 1,
+            historyItems: [],
+            pendingAction: null
+        };
+
+        const AGE_LABELS = {
+            Infants: 'رضع / Infants',
+            Children: 'أطفال / Children',
+            Adolescents: 'مراهقون / Adolescents',
+            Adults: 'بالغين / Adults',
+            Elderly: 'كبار السن / Elderly',
+            General: 'جرعة عامة / General'
+        };
+
+        function safeParseJSON(raw) {
+            if (!raw) return null;
+            try {
+                return JSON.parse(raw);
+            } catch (_) {
+                return null;
+            }
+        }
+
+        function escapeHTML(value) {
+            return String(value ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function formatFileSize(bytes) {
+            if (bytes < 1024) return `${bytes} B`;
+            if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+            return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+        }
+
+        function formatDate(iso) {
+            if (!iso) return '—';
+            const d = new Date(iso);
+            if (Number.isNaN(d.getTime())) return String(iso);
+            return d.toLocaleDateString('ar-EG', { year: 'numeric', month: 'short', day: 'numeric' });
+        }
+
+        function showToast(message, isError = false) {
+            const region = document.getElementById('toastRegion');
+            const el = document.createElement('div');
+            el.className = `toast${isError ? ' error' : ''}`;
+            el.textContent = message;
+            region.appendChild(el);
+            setTimeout(() => {
+                el.remove();
+            }, 3600);
+        }
+
+        function setInlineAlert(id, message, type = 'error') {
+            const el = document.getElementById(id);
+            if (!el) return;
+            if (!message) {
+                el.className = 'inline-alert';
+                el.textContent = '';
+                return;
+            }
+            el.className = `inline-alert show ${type}`;
+            el.textContent = message;
+        }
+
+        function saveSession(token, refreshToken, user) {
+            state.token = token || '';
+            state.refreshToken = refreshToken || '';
+            state.user = user || null;
+            if (state.token) {
+                localStorage.setItem('ai_med_token', state.token);
+            } else {
+                localStorage.removeItem('ai_med_token');
+            }
+            if (state.refreshToken) {
+                localStorage.setItem('ai_med_refresh_token', state.refreshToken);
+            } else {
+                localStorage.removeItem('ai_med_refresh_token');
+            }
+            if (state.user) {
+                localStorage.setItem('ai_med_user', JSON.stringify(state.user));
+            } else {
+                localStorage.removeItem('ai_med_user');
+            }
+            renderAccountArea();
+            updateHistoryGate();
+        }
+
+        function extractToken(json) {
+            const receivedToken =
+                json?.data?.tokens?.access_token ||
+                json?.tokens?.access_token ||
+                json?.data?.token ||
+                json?.data?.access_token ||
+                json?.token;
+            return receivedToken || '';
+        }
+
+        function extractRefreshToken(json) {
+            return json?.data?.tokens?.refresh_token || json?.tokens?.refresh_token || '';
+        }
+
+        async function apiRequest(path, options = {}) {
+            const headers = new Headers(options.headers || {});
+            const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+            if (isFormData) {
+                headers.delete('Content-Type');
+            }
+            const token = state.token || localStorage.getItem('ai_med_token') || localStorage.getItem('med_token') || '';
+            if (token && !headers.has('Authorization')) {
+                headers.set('Authorization', `Bearer ${token}`);
+            }
+            const res = await fetch(`${API_BASE}${path}`, {
+                ...options,
+                headers
+            });
+            let json = null;
+            try {
+                json = await res.json();
+            } catch (_) {
+                json = null;
+            }
+            if (res.status === 401 && state.refreshToken && !options._retried) {
+                const refreshed = await tryRefreshToken();
+                if (refreshed) {
+                    return apiRequest(path, { ...options, _retried: true });
+                }
+            }
+            if (!res.ok) {
+                const msg = json?.message || `خطأ في الخادم (${res.status})`;
+                const err = new Error(msg);
+                err.status = res.status;
+                err.payload = json;
+                throw err;
+            }
+            return json;
+        }
+
+        async function tryRefreshToken() {
+            if (!state.refreshToken) return false;
+            try {
+                const res = await fetch(`${API_BASE}/auth/refresh`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ refresh_token: state.refreshToken })
+                });
+                if (!res.ok) {
+                    saveSession('', '', null);
+                    return false;
+                }
+                const json = await res.json();
+                const newAccess = extractToken(json);
+                const newRefresh = extractRefreshToken(json) || state.refreshToken;
+                if (!newAccess) {
+                    saveSession('', '', null);
+                    return false;
+                }
+                saveSession(newAccess, newRefresh, state.user);
+                return true;
+            } catch (_) {
+                return false;
+            }
+        }
+
+        async function checkServerHealth() {
+            const dot = document.getElementById('serverDot');
+            try {
+                const res = await fetch(HEALTH_URL);
+                if (res.ok) {
+                    dot.className = 'status-dot online';
+                    dot.title = 'الخادم متصل';
+                    return;
+                }
+                dot.className = 'status-dot offline';
+                dot.title = 'تعذر الاتصال بالخادم';
+            } catch (_) {
+                dot.className = 'status-dot offline';
+                dot.title = 'الخادم غير متصل';
+            }
+        }
+
+        async function restoreUserSession() {
+            if (!state.token) {
+                renderAccountArea();
+                updateHistoryGate();
+                return;
+            }
+            try {
+                const json = await apiRequest('/auth/me');
+                if (json?.data) {
+                    saveSession(state.token, state.refreshToken, json.data);
+                }
+            } catch (err) {
+                if (err.status === 401) {
+                    saveSession('', '', null);
+                }
+            }
+        }
+
+        function renderAccountArea() {
+            const container = document.getElementById('accountArea');
+            if (state.token && state.user) {
+                container.innerHTML = `
+          <div class="user-chip">
+            <span>${escapeHTML(state.user.full_name || state.user.email)}</span>
+          </div>
+          <button id="logoutBtn" type="button" class="btn btn-ghost">خروج</button>
+        `;
+                document.getElementById('logoutBtn').addEventListener('click', () => {
+                    saveSession('', '', null);
+                    showToast('تم تسجيل الخروج');
+                });
+            } else {
+                container.innerHTML = `
+          <button id="openAuthBtn" type="button" class="btn btn-primary" style="min-height:38px;">تسجيل الدخول</button>
+        `;
+                document.getElementById('openAuthBtn').addEventListener('click', () => openAuthModal('login'));
+            }
+        }
+
+        function switchView(viewName) {
+            state.activeView = viewName;
+            document.querySelectorAll('.nav-tab').forEach((tab) => {
+                tab.classList.toggle('active', tab.dataset.view === viewName);
+            });
+            document.querySelectorAll('.view-section').forEach((sec) => {
+                sec.classList.toggle('active', sec.id === `view-${viewName}`);
+            });
+            if (viewName === 'history') {
+                updateHistoryGate();
+                if (state.token) {
+                    loadHistory();
+                }
+            }
+        }
+
+        function openAuthModal(tab = 'login', notice = '') {
+            const modal = document.getElementById('authModal');
+            modal.classList.add('open');
+            switchAuthTab(tab);
+            setInlineAlert('loginError', notice, notice ? 'warn' : 'error');
+            setInlineAlert('registerError', '');
+        }
+
+        function closeAuthModal() {
+            document.getElementById('authModal').classList.remove('open');
+            state.pendingAction = null;
+        }
+
+        function switchAuthTab(tab) {
+            const isLogin = tab === 'login';
+            document.querySelectorAll('.auth-tab').forEach((btn) => {
+                btn.classList.toggle('active', btn.dataset.authTab === tab);
+            });
+            document.getElementById('loginForm').style.display = isLogin ? 'block' : 'none';
+            document.getElementById('registerForm').style.display = isLogin ? 'none' : 'block';
+        }
+
+        function isSupportedImageFile(file) {
+            if (!file) return false;
+            const mime = String(file.type || '').toLowerCase();
+            if (ALLOWED_IMAGE_TYPES.has(mime) || mime === 'image/jpg') {
+                return true;
+            }
+            if (!mime) {
+                return /\.(jpe?g|png|webp)$/i.test(file.name || '');
+            }
+            return false;
+        }
+
+        function handleUploadSlot(slotKey, file) {
+            if (!file) return;
+            if (!isSupportedImageFile(file)) {
+                const msg = 'نوع الملف غير مدعوم. يرجى اختيار صورة JPEG أو PNG أو WEBP.';
+                setInlineAlert('scanAlert', msg);
+                showToast(msg, true);
+                return;
+            }
+            if (file.size > MAX_IMAGE_BYTES) {
+                const msg = 'حجم الصورة يتجاوز الحد المسموح (10MB).';
+                setInlineAlert('scanAlert', msg);
+                showToast(msg, true);
+                return;
+            }
+            setInlineAlert('scanAlert', '');
+
+            const previewUrl = URL.createObjectURL(file);
+            if (slotKey === 'front') {
+                if (state.frontPreviewUrl) URL.revokeObjectURL(state.frontPreviewUrl);
+                state.frontFile = file;
+                state.frontPreviewUrl = previewUrl;
+                renderSlotPreview('front', file, previewUrl);
+            } else {
+                if (state.sidePreviewUrl) URL.revokeObjectURL(state.sidePreviewUrl);
+                state.sideFile = file;
+                state.sidePreviewUrl = previewUrl;
+                renderSlotPreview('side', file, previewUrl);
+            }
+        }
+
+        function clearUploadSlot(slotKey) {
+            if (slotKey === 'front') {
+                if (state.frontPreviewUrl) URL.revokeObjectURL(state.frontPreviewUrl);
+                state.frontFile = null;
+                state.frontPreviewUrl = '';
+                document.getElementById('frontInput').value = '';
+            } else {
+                if (state.sidePreviewUrl) URL.revokeObjectURL(state.sidePreviewUrl);
+                state.sideFile = null;
+                state.sidePreviewUrl = '';
+                document.getElementById('sideInput').value = '';
+            }
+            const slot = document.getElementById(`${slotKey}Slot`);
+            const emptyEl = document.getElementById(`${slotKey}Empty`);
+            const previewEl = document.getElementById(`${slotKey}Preview`);
+            slot.classList.remove('has-file');
+            emptyEl.style.display = 'block';
+            previewEl.style.display = 'none';
+            previewEl.innerHTML = '';
+        }
+
+        function renderSlotPreview(slotKey, file, url) {
+            const slot = document.getElementById(`${slotKey}Slot`);
+            const emptyEl = document.getElementById(`${slotKey}Empty`);
+            const previewEl = document.getElementById(`${slotKey}Preview`);
+            slot.classList.add('has-file');
+            emptyEl.style.display = 'none';
+            previewEl.style.display = 'flex';
+            previewEl.innerHTML = `
+        <img class="preview-thumb" src="${url}" alt="معاينة الصورة">
+        <div class="preview-meta">
+          <div class="preview-name">${escapeHTML(file.name)}</div>
+          <div class="preview-size mono">${formatFileSize(file.size)}</div>
+        </div>
+        <button type="button" class="remove-img-btn" aria-label="إزالة الصورة">&times;</button>
+      `;
+            previewEl.querySelector('.remove-img-btn').addEventListener('click', (e) => {
+                e.stopPropagation();
+                clearUploadSlot(slotKey);
+            });
+        }
+
+        function setupDropZone(slotKey) {
+            const slot = document.getElementById(`${slotKey}Slot`);
+            const input = document.getElementById(`${slotKey}Input`);
+
+            slot.addEventListener('click', () => {
+                if (!slot.classList.contains('has-file')) {
+                    input.click();
+                }
+            });
+
+            slot.addEventListener('keydown', (e) => {
+                if ((e.key === 'Enter' || e.key === ' ') && !slot.classList.contains('has-file')) {
+                    e.preventDefault();
+                    input.click();
+                }
+            });
+
+            input.addEventListener('change', (e) => {
+                const file = e.target.files?.[0];
+                if (file) handleUploadSlot(slotKey, file);
+            });
+
+            slot.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                slot.classList.add('drag-over');
+            });
+
+            slot.addEventListener('dragleave', () => {
+                slot.classList.remove('drag-over');
+            });
+
+            slot.addEventListener('drop', (e) => {
+                e.preventDefault();
+                slot.classList.remove('drag-over');
+                const file = e.dataTransfer?.files?.[0];
+                if (file) handleUploadSlot(slotKey, file);
+            });
+        }
+
+        function classifyExpiry(expiry) {
+            if (!expiry || !expiry.parsed_date) {
+                return {
+                    cls: 'unknown',
+                    label: 'تاريخ الصلاحية غير واضح — يُنصح بتصوير جانب العلبة أو ظهر الشريط',
+                    dateText: 'غير مقروء'
+                };
+            }
+            if (expiry.is_expired) {
+                return {
+                    cls: 'expired',
+                    label: 'منتهي الصلاحية — لا يُنصح باستخدامه',
+                    dateText: expiry.parsed_date
+                };
+            }
+            const days = typeof expiry.days_remaining === 'number' ? expiry.days_remaining : null;
+            if (days !== null && days <= 30) {
+                return {
+                    cls: 'warn',
+                    label: `ساري الصلاحية — متبقي ${days} يوم (قارب على الانتهاء)`,
+                    dateText: expiry.parsed_date
+                };
+            }
+            if (days !== null) {
+                return {
+                    cls: 'safe',
+                    label: `ساري الصلاحية — متبقي ${days} يوم`,
+                    dateText: expiry.parsed_date
+                };
+            }
+            return {
+                cls: 'safe',
+                label: expiry.status || 'ساري الصلاحية',
+                dateText: expiry.parsed_date
+            };
+        }
+
+        function buildMedicineSectionsHTML(med, opts = {}) {
+            const altAttr = opts.altAttr || 'data-alt-id';
+            const topPad = opts.zeroTopPadding ? ' style="padding-top:0;"' : '';
+            const ingredients = Array.isArray(med?.active_ingredients) ? med.active_ingredients : [];
+            const dosages = Array.isArray(med?.dosages_by_age) ? med.dosages_by_age : [];
+            const rawAlternatives = Array.isArray(med?.alternatives) ? med.alternatives : [];
+            const alternatives = opts.limitAlternatives ? rawAlternatives.slice(0, opts.limitAlternatives) : rawAlternatives;
+
+            const ingredientsHTML = ingredients.length
+                ? ingredients.map((ing) => `
+            <span class="ingredient-tag">
+              <span>${escapeHTML(ing?.name || '')}</span>
+              ${ing?.strength ? `<span class="ingredient-strength">${escapeHTML(ing.strength)}</span>` : ''}
+            </span>
+          `).join('')
+                : '<span style="color:var(--text-secondary);font-size:0.88rem;">لا توجد بيانات مواد فعالة مسجلة</span>';
+
+            const dosagesHTML = dosages.length
+                ? dosages.map((d) => `
+            <div class="dosage-row">
+              <div>
+                <div class="dosage-age">${escapeHTML(AGE_LABELS[d?.age_category] || d?.age_category || 'جرعة عامة')}</div>
+                ${d?.age_description ? `<div class="dosage-age-sub">${escapeHTML(d.age_description)}</div>` : ''}
+              </div>
+              <div>
+                <div class="dosage-text">${escapeHTML(d?.instruction || '')}</div>
+                ${d?.max_daily_dose ? `<div class="dosage-max">الحد الأقصى اليومي: <span class="mono">${escapeHTML(d.max_daily_dose)}</span></div>` : ''}
+              </div>
+            </div>
+          `).join('')
+                : '<span style="color:var(--text-secondary);font-size:0.88rem;">لا توجد جرعات مسجلة.</span>';
+
+            const alternativesHTML = alternatives.length
+                ? alternatives.map((alt) => `
+            <button type="button" class="alt-chip" ${altAttr}="${alt?.id || ''}" data-alt-name="${escapeHTML(alt?.brand_name || '')}">
+              <span>${escapeHTML(alt?.brand_name || '')}</span>
+              ${alt?.dosage_form && alt.dosage_form !== 'Unknown' ? `<span style="color:var(--text-secondary);font-weight:400;font-size:0.78rem;">(${escapeHTML(alt.dosage_form)})</span>` : ''}
+            </button>
+          `).join('')
+                : '<span style="color:var(--text-secondary);font-size:0.88rem;">لا توجد بدائل مسجلة بنفس المادة الفعالة</span>';
+
+            return `
+          <div class="report-section"${topPad}>
+            <div class="section-label">المواد الفعالة (Active Ingredients)</div>
+            <div class="tag-list">${ingredientsHTML}</div>
+          </div>
+
+          ${med?.indications ? `
+            <div class="report-section">
+              <div class="section-label">دواعي الاستعمال</div>
+              <p style="font-size:0.9rem;color:var(--text-primary);line-height:1.65;">${escapeHTML(med.indications)}</p>
+            </div>
+          ` : ''}
+
+          <div class="report-section">
+            <div class="section-label">الجرعات حسب الفئة العمرية</div>
+            <div class="dosage-list">${dosagesHTML}</div>
+          </div>
+
+          ${med?.warnings ? `
+            <div class="report-section">
+              <div class="section-label">التحذيرات الطبية</div>
+              <div class="warning-box">${escapeHTML(med.warnings)}</div>
+            </div>
+          ` : ''}
+
+          <div class="report-section">
+            <div class="section-label">بدائل بنفس المادة الفعالة</div>
+            <div class="tag-list">${alternativesHTML}</div>
+          </div>
+        `;
+        }
+
+        function renderClinicalReport(raw) {
+            const container = document.getElementById('reportCard');
+            const emptyEl = document.getElementById('emptyReport');
+            const contentEl = document.getElementById('reportContent');
+            if (!container || !contentEl) return;
+
+            const payload = (raw && typeof raw === 'object' && raw.data && typeof raw.data === 'object')
+                ? raw.data
+                : (raw && typeof raw === 'object' ? raw : {});
+            const med = (payload.medicine && typeof payload.medicine === 'object') ? payload.medicine : payload;
+            const brandName = med.brand_name || payload.detected_brand_name || 'دواء غير معروف';
+            const dosageForm = med.dosage_form || payload.dosage_form || '';
+            const rawConf = payload.confidence ?? med.confidence;
+            const confNum = Number(rawConf);
+            const confidence = Number.isFinite(confNum) ? confNum.toFixed(1) : '0.0';
+            const expiryObj = (payload.expiry && typeof payload.expiry === 'object')
+                ? payload.expiry
+                : {
+                    parsed_date: payload.expiry_date || null,
+                    is_expired: Boolean(payload.is_expired),
+                    days_remaining: payload.days_remaining ?? null,
+                    status: payload.expiry_status || ''
+                };
+            const expiryInfo = classifyExpiry(expiryObj);
+            const totalSecNum = Number(payload.timing_breakdown_sec?.total);
+            const isMatched = typeof payload.matched === 'boolean' ? payload.matched : Boolean(med.brand_name);
+
+            if (emptyEl) {
+                emptyEl.style.display = 'none';
+                emptyEl.hidden = true;
+            }
+            container.style.display = 'block';
+            contentEl.hidden = false;
+            contentEl.style.display = 'block';
+
+            contentEl.innerHTML = `
+        <div class="report-header">
+          <div class="report-title-row">
+            <div>
+              <h2 class="med-brand">${escapeHTML(brandName)}</h2>
+              <div class="med-submeta">
+                ${dosageForm && dosageForm !== 'Unknown' ? `<span class="pill">${escapeHTML(dosageForm)}</span>` : ''}
+                ${med.route ? `<span class="pill">${escapeHTML(med.route)}</span>` : ''}
+                ${med.manufacturer ? `<span>الشركة: ${escapeHTML(med.manufacturer)}</span>` : ''}
+              </div>
+            </div>
+            <span class="pill accent">
+              <span>دقة المطابقة</span>
+              <span class="mono">${confidence}%</span>
+            </span>
+          </div>
+
+          <div class="expiry-banner ${expiryInfo.cls}">
+            <span>${escapeHTML(expiryInfo.label)}</span>
+            <span class="mono">${escapeHTML(expiryInfo.dateText)}</span>
+          </div>
+        </div>
+
+        ${!isMatched ? `
+          <div class="report-section">
+            <div class="warning-box">
+              لم يتم العثور على تطابق مؤكد في قاعدة البيانات. تأكد من وضوح اسم الدواء في صورة وجه العلبة أو استخدم «البحث السريع».
+            </div>
+          </div>
+        ` : ''}
+
+        ${buildMedicineSectionsHTML(med, { altAttr: 'data-alt-id', limitAlternatives: 5 })}
+
+        <div class="telemetry-footer">
+          <span>${payload.scan_id ? `رقم الفحص المرجعي: <span class="mono">#${payload.scan_id}</span>` : ''}</span>
+          <span>${Number.isFinite(totalSecNum) ? `زمن التحليل: <span class="mono">${totalSecNum.toFixed(2)}s</span>` : ''}</span>
+        </div>
+      `;
+
+            contentEl.querySelectorAll('.alt-chip').forEach((chip) => {
+                chip.addEventListener('click', () => {
+                    const altId = Number(chip.dataset.altId);
+                    const altName = chip.dataset.altName;
+                    if (altId > 0) {
+                        openMedicineDetail(altId);
+                    } else if (altName) {
+                        switchView('search');
+                        document.getElementById('searchInput').value = altName;
+                        performSearch(altName, 1);
+                    }
+                });
+            });
+        }
+
+        async function analyzeMedicine(e) {
+            if (e && typeof e.preventDefault === 'function') {
+                e.preventDefault();
+            }
+            if (state.isAnalyzing) return;
+
+            const frontInput = document.getElementById('frontInput');
+            const sideInput = document.getElementById('sideInput');
+            const frontFile = state.frontFile || (frontInput && frontInput.files ? frontInput.files[0] : null);
+            const sideFile = state.sideFile || (sideInput && sideInput.files ? sideInput.files[0] : null);
+            const activeToken = state.token || localStorage.getItem('ai_med_token') || localStorage.getItem('med_token') || '';
+
+            if (!frontFile) {
+                setInlineAlert('scanAlert', 'يرجى اختيار صورة وجه العلبة أولاً.');
+                showToast('يرجى اختيار صورة وجه العلبة أولاً', true);
+                return;
+            }
+            if (!activeToken) {
+                state.pendingAction = analyzeMedicine;
+                setInlineAlert('scanAlert', 'يرجى تسجيل الدخول لإجراء التحليل وحفظ النتيجة في سجلك.', 'warn');
+                showToast('يرجى تسجيل الدخول أولاً', true);
+                openAuthModal('login', 'يرجى تسجيل الدخول لإجراء التحليل وحفظ النتيجة في سجلك.');
+                return;
+            }
+
+            if (!state.token && activeToken) {
+                state.token = activeToken;
+            }
+
+            state.isAnalyzing = true;
+            setInlineAlert('scanAlert', '');
+            const btn = document.getElementById('analyzeBtn');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner"></span><span>جاري التحليل بالذكاء الاصطناعي...</span>';
+
+            try {
+                const formData = new FormData();
+                formData.append('front_image', frontFile);
+                if (sideFile) {
+                    formData.append('side_image', sideFile);
+                }
+                const json = await apiRequest('/scans/analyze', {
+                    method: 'POST',
+                    body: formData
+                });
+                console.log('SCAN_ANALYZE_RESPONSE:', json);
+                let payload = json?.data || json;
+                if (payload && typeof payload === 'object') {
+                    if (payload.medicine_id && (!payload.medicine || !payload.medicine.brand_name)) {
+                        try {
+                            const detailJson = await apiRequest(`/medicines/${payload.medicine_id}`);
+                            if (detailJson?.data) {
+                                payload = { ...payload, medicine: detailJson.data };
+                            }
+                        } catch (_) { }
+                    }
+                    try {
+                        sessionStorage.setItem('ai_med_last_scan', JSON.stringify(payload));
+                    } catch (_) { }
+                    renderClinicalReport(payload);
+                    showToast('تم تحليل الدواء وحفظه في السجل');
+                } else {
+                    throw new Error('استجابة التحليل غير صالحة من الخادم.');
+                }
+            } catch (err) {
+                if (err.status === 401) {
+                    state.pendingAction = analyzeMedicine;
+                    showToast('انتهت جلسة الدخول، يرجى تسجيل الدخول مجدداً', true);
+                    openAuthModal('login', 'انتهت جلسة الدخول، يرجى تسجيل الدخول مجدداً.');
+                } else {
+                    const errMsg = err.message || 'تعذر إتمام عملية التحليل.';
+                    setInlineAlert('scanAlert', errMsg);
+                    showToast(errMsg, true);
+                }
+            } finally {
+                state.isAnalyzing = false;
+                btn.disabled = false;
+                btn.textContent = 'تحليل الدواء الآن';
+            }
+        }
+
+        async function performSearch(query, page = 1) {
+            const q = String(query || '').trim();
+            const resultsEl = document.getElementById('searchResults');
+            const paginationEl = document.getElementById('searchPagination');
+
+            if (!q) {
+                resultsEl.innerHTML = '';
+                paginationEl.style.display = 'none';
+                setInlineAlert('searchStatus', '');
+                return;
+            }
+
+            state.searchQuery = q;
+            state.searchPage = page;
+            setInlineAlert('searchStatus', '');
+            resultsEl.innerHTML = '<div class="card panel" style="text-align:center;color:var(--text-secondary);"><span class="spinner dark"></span> جاري البحث...</div>';
+
+            try {
+                const json = await apiRequest(`/medicines/search?q=${encodeURIComponent(q)}&page=${page}&limit=15`);
+                const items = Array.isArray(json?.data) ? json.data : [];
+                const meta = json?.meta || { total: items.length, page, total_pages: 1 };
+
+                if (!items.length) {
+                    resultsEl.innerHTML = '<div class="card panel" style="text-align:center;color:var(--text-secondary);">لم يتم العثور على أدوية مطابقة لعبارة البحث.</div>';
+                    paginationEl.style.display = 'none';
+                    return;
+                }
+
+                resultsEl.innerHTML = items.map((item) => `
+          <div class="card result-row">
+            <div class="result-info">
+              <div class="result-title">${escapeHTML(item.brand_name)}</div>
+              <div class="result-meta">
+                ${item.dosage_form && item.dosage_form !== 'Unknown' ? `<span class="pill">${escapeHTML(item.dosage_form)}</span>` : ''}
+                ${item.ingredients_text ? `<span>المادة الفعالة: ${escapeHTML(item.ingredients_text)}</span>` : ''}
+                ${item.manufacturer ? `<span>الشركة: ${escapeHTML(item.manufacturer)}</span>` : ''}
+              </div>
+            </div>
+            <button type="button" class="btn btn-secondary" data-med-id="${item.id}">عرض التفاصيل</button>
+          </div>
+        `).join('');
+
+                resultsEl.querySelectorAll('[data-med-id]').forEach((btn) => {
+                    btn.addEventListener('click', () => openMedicineDetail(Number(btn.dataset.medId)));
+                });
+
+                renderPagination(paginationEl, meta, (nextPage) => performSearch(state.searchQuery, nextPage));
+            } catch (err) {
+                resultsEl.innerHTML = '';
+                paginationEl.style.display = 'none';
+                setInlineAlert('searchStatus', err.message || 'تعذر تنفيذ البحث.');
+            }
+        }
+
+        async function openMedicineDetail(medicineId) {
+            if (!medicineId) return;
+            const modal = document.getElementById('medicineModal');
+            const body = document.getElementById('medModalBody');
+            const title = document.getElementById('medModalTitle');
+            title.textContent = 'تفاصيل الدواء';
+            body.innerHTML = '<div style="text-align:center;padding:32px;color:var(--text-secondary);"><span class="spinner dark"></span> جاري التحميل...</div>';
+            modal.classList.add('open');
+
+            try {
+                const json = await apiRequest(`/medicines/${medicineId}`);
+                const med = json?.data;
+                if (!med) {
+                    body.innerHTML = '<div class="inline-alert show error">تعذر تحميل بيانات الدواء.</div>';
+                    return;
+                }
+                title.textContent = med.brand_name || 'تفاصيل الدواء';
+
+                body.innerHTML = `
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;">
+            ${med.dosage_form && med.dosage_form !== 'Unknown' ? `<span class="pill">${escapeHTML(med.dosage_form)}</span>` : ''}
+            ${med.route ? `<span class="pill">${escapeHTML(med.route)}</span>` : ''}
+            ${med.manufacturer ? `<span class="pill">الشركة: ${escapeHTML(med.manufacturer)}</span>` : ''}
+          </div>
+          ${buildMedicineSectionsHTML(med, { altAttr: 'data-modal-alt-id', zeroTopPadding: true })}
+        `;
+
+                body.querySelectorAll('[data-modal-alt-id]').forEach((btn) => {
+                    btn.addEventListener('click', () => openMedicineDetail(Number(btn.dataset.modalAltId)));
+                });
+            } catch (err) {
+                body.innerHTML = `<div class="inline-alert show error">${escapeHTML(err.message || 'فشل جلب التفاصيل')}</div>`;
+            }
+        }
+
+        function updateHistoryGate() {
+            const gate = document.getElementById('historyGuestGate');
+            const panel = document.getElementById('historyAuthedPanel');
+            if (state.token) {
+                gate.style.display = 'none';
+                panel.style.display = 'block';
+            } else {
+                gate.style.display = 'flex';
+                panel.style.display = 'none';
+            }
+        }
+
+        async function loadHistory(page = state.historyPage) {
+            if (!state.token) {
+                updateHistoryGate();
+                return;
+            }
+
+            state.historyPage = page;
+            const listEl = document.getElementById('historyList');
+            const paginationEl = document.getElementById('historyPagination');
+            setInlineAlert('historyAlert', '');
+            listEl.innerHTML = '<div class="card panel" style="text-align:center;color:var(--text-secondary);"><span class="spinner dark"></span> جاري تحميل السجل...</div>';
+
+            try {
+                if (state.historyFilter === 'expiring') {
+                    const json = await apiRequest('/scans/expiring-soon?days=30');
+                    state.historyItems = Array.isArray(json?.data) ? json.data : [];
+                    paginationEl.style.display = 'none';
+                } else {
+                    const json = await apiRequest(`/scans/history?page=${page}&limit=15`);
+                    state.historyItems = Array.isArray(json?.data) ? json.data : [];
+                    const meta = json?.meta || { total: state.historyItems.length, page, total_pages: 1 };
+                    renderPagination(paginationEl, meta, (nextPage) => loadHistory(nextPage));
+                }
+                renderHistoryList();
+            } catch (err) {
+                listEl.innerHTML = '';
+                paginationEl.style.display = 'none';
+                if (err.status === 401) {
+                    saveSession('', '', null);
+                } else {
+                    setInlineAlert('historyAlert', err.message || 'تعذر تحميل سجل الفحوصات.');
+                }
+            }
+        }
+
+        function renderHistoryList() {
+            const listEl = document.getElementById('historyList');
+            if (!state.historyItems.length) {
+                listEl.innerHTML = '<div class="card panel" style="text-align:center;color:var(--text-secondary);">لا توجد فحوصات مسجلة في هذا التصنيف حتى الآن.</div>';
+                return;
+            }
+
+            listEl.innerHTML = state.historyItems.map((item) => {
+                let badgeCls = 'unknown';
+                let badgeText = 'غير واضح';
+                if (item.is_expired) {
+                    badgeCls = 'expired';
+                    badgeText = 'منتهي';
+                } else if (item.expiry_date) {
+                    const d = typeof item.days_remaining === 'number' ? item.days_remaining : null;
+                    if (d !== null && d <= 30) {
+                        badgeCls = 'warn';
+                        badgeText = `ساري (${d} يوم)`;
+                    } else {
+                        badgeCls = 'safe';
+                        badgeText = 'ساري';
+                    }
+                }
+
+                return `
+          <div class="card result-row" data-scan-row="${item.id}">
+            <div class="result-info">
+              <div class="result-title">${escapeHTML(item.detected_brand_name || 'دواء غير معروف')}</div>
+              <div class="result-meta">
+                <span class="status-badge ${badgeCls}">${badgeText}</span>
+                <span>تاريخ الانتهاء: <span class="mono">${escapeHTML(item.expiry_date || '—')}</span></span>
+                <span>تاريخ الفحص: ${formatDate(item.scanned_at)}</span>
+                ${item.confidence ? `<span>الدقة: <span class="mono">${Number(item.confidence).toFixed(0)}%</span></span>` : ''}
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              ${item.medicine_id ? `<button type="button" class="btn btn-secondary" style="min-height:34px;padding:0 12px;font-size:0.84rem;" data-hist-med="${item.medicine_id}">التفاصيل</button>` : ''}
+              <button type="button" class="btn-danger-ghost" data-delete-scan="${item.id}">حذف</button>
+            </div>
+          </div>
+        `;
+            }).join('');
+
+            listEl.querySelectorAll('[data-hist-med]').forEach((btn) => {
+                btn.addEventListener('click', () => openMedicineDetail(Number(btn.dataset.histMed)));
+            });
+
+            listEl.querySelectorAll('[data-delete-scan]').forEach((btn) => {
+                btn.addEventListener('click', () => deleteHistoryItem(Number(btn.dataset.deleteScan)));
+            });
+        }
+
+        async function deleteHistoryItem(scanId) {
+            const previous = [...state.historyItems];
+            state.historyItems = state.historyItems.filter((item) => item.id !== scanId);
+            renderHistoryList();
+
+            try {
+                await apiRequest(`/scans/history/${scanId}`, { method: 'DELETE' });
+                showToast('تم حذف سجل الفحص');
+            } catch (err) {
+                state.historyItems = previous;
+                renderHistoryList();
+                showToast(err.message || 'تعذر حذف سجل الفحص', true);
+            }
+        }
+
+        function renderPagination(el, meta, onPageChange) {
+            const totalPages = Math.max(1, Number(meta.total_pages) || 1);
+            const current = Number(meta.page) || 1;
+            if (totalPages <= 1) {
+                el.style.display = 'none';
+                el.innerHTML = '';
+                return;
+            }
+            el.style.display = 'flex';
+            el.innerHTML = `
+        <span>صفحة <span class="mono">${current}</span> من <span class="mono">${totalPages}</span> (الإجمالي: <span class="mono">${meta.total || 0}</span>)</span>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-secondary" ${current <= 1 ? 'disabled' : ''} data-page="${current - 1}">السابق</button>
+          <button type="button" class="btn btn-secondary" ${current >= totalPages ? 'disabled' : ''} data-page="${current + 1}">التالي</button>
+        </div>
+      `;
+            el.querySelectorAll('[data-page]').forEach((btn) => {
+                btn.addEventListener('click', () => onPageChange(Number(btn.dataset.page)));
+            });
+        }
+
+        function bindEvents() {
+            document.querySelectorAll('.nav-tab').forEach((tab) => {
+                tab.addEventListener('click', () => switchView(tab.dataset.view));
+            });
+
+            setupDropZone('front');
+            setupDropZone('side');
+
+            document.getElementById('analyzeBtn').addEventListener('click', analyzeMedicine);
+
+            let searchTimer = null;
+            const searchInput = document.getElementById('searchInput');
+            searchInput.addEventListener('input', () => {
+                clearTimeout(searchTimer);
+                searchTimer = setTimeout(() => {
+                    performSearch(searchInput.value, 1);
+                }, 380);
+            });
+
+            document.getElementById('searchForm').addEventListener('submit', (e) => {
+                e.preventDefault();
+                clearTimeout(searchTimer);
+                performSearch(searchInput.value, 1);
+            });
+
+            document.getElementById('historyLoginBtn').addEventListener('click', () => openAuthModal('login'));
+            document.getElementById('refreshHistoryBtn').addEventListener('click', () => loadHistory(state.historyPage));
+
+            document.querySelectorAll('[data-history-filter]').forEach((pill) => {
+                pill.addEventListener('click', () => {
+                    state.historyFilter = pill.dataset.historyFilter;
+                    state.historyPage = 1;
+                    document.querySelectorAll('[data-history-filter]').forEach((p) => {
+                        p.classList.toggle('active', p === pill);
+                    });
+                    loadHistory(1);
+                });
+            });
+
+            document.getElementById('closeAuthModal').addEventListener('click', closeAuthModal);
+            document.getElementById('authModal').addEventListener('click', (e) => {
+                if (e.target.id === 'authModal') closeAuthModal();
+            });
+
+            document.getElementById('closeMedModal').addEventListener('click', () => {
+                document.getElementById('medicineModal').classList.remove('open');
+            });
+            document.getElementById('medicineModal').addEventListener('click', (e) => {
+                if (e.target.id === 'medicineModal') {
+                    document.getElementById('medicineModal').classList.remove('open');
+                }
+            });
+
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    document.getElementById('authModal').classList.remove('open');
+                    document.getElementById('medicineModal').classList.remove('open');
+                }
+            });
+
+            document.querySelectorAll('.auth-tab').forEach((btn) => {
+                btn.addEventListener('click', () => switchAuthTab(btn.dataset.authTab));
+            });
+
+            document.getElementById('loginForm').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                setInlineAlert('loginError', '');
+                const btn = document.getElementById('loginSubmitBtn');
+                btn.disabled = true;
+                btn.textContent = 'جاري الدخول...';
+                try {
+                    const json = await apiRequest('/auth/login', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            email: document.getElementById('loginEmail').value.trim(),
+                            password: document.getElementById('loginPassword').value
+                        })
+                    });
+                    const token = extractToken(json);
+                    if (!token) {
+                        throw new Error('لم يتم استلام رمز المصادقة من الخادم');
+                    }
+                    saveSession(token, extractRefreshToken(json), json?.data?.user || null);
+                    const pending = state.pendingAction;
+                    closeAuthModal();
+                    showToast('تم تسجيل الدخول بنجاح');
+                    if (state.activeView === 'history') {
+                        loadHistory(1);
+                    }
+                    if (typeof pending === 'function') {
+                        pending();
+                    }
+                } catch (err) {
+                    setInlineAlert('loginError', err.message || 'بيانات الدخول غير صحيحة');
+                } finally {
+                    btn.disabled = false;
+                    btn.textContent = 'دخول';
+                }
+            });
+
+            document.getElementById('registerForm').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                setInlineAlert('registerError', '');
+                const btn = document.getElementById('registerSubmitBtn');
+                btn.disabled = true;
+                btn.textContent = 'جاري إنشاء الحساب...';
+                try {
+                    const json = await apiRequest('/auth/register', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            full_name: document.getElementById('regName').value.trim(),
+                            email: document.getElementById('regEmail').value.trim(),
+                            password: document.getElementById('regPassword').value,
+                            age_group: document.getElementById('regAgeGroup').value
+                        })
+                    });
+                    const token = extractToken(json);
+                    if (!token) {
+                        throw new Error('لم يتم استلام رمز المصادقة من الخادم');
+                    }
+                    saveSession(token, extractRefreshToken(json), json?.data?.user || null);
+                    const pending = state.pendingAction;
+                    closeAuthModal();
+                    showToast('تم إنشاء الحساب بنجاح');
+                    if (state.activeView === 'history') {
+                        loadHistory(1);
+                    }
+                    if (typeof pending === 'function') {
+                        pending();
+                    }
+                } catch (err) {
+                    setInlineAlert('registerError', err.message || 'تعذر إنشاء الحساب');
+                } finally {
+                    btn.disabled = false;
+                    btn.textContent = 'إنشاء الحساب';
+                }
+            });
+        }
+
+        bindEvents();
+        renderAccountArea();
+        updateHistoryGate();
+        checkServerHealth();
+        restoreUserSession();
+        const savedScan = safeParseJSON(sessionStorage.getItem('ai_med_last_scan'));
+        if (savedScan && typeof savedScan === 'object') {
+            renderClinicalReport(savedScan);
+        }
+    </script>
+</body>
+
+</html>

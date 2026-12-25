@@ -1,0 +1,9 @@
+{
+  "liveServer.settings.ignoreFiles": [
+    ".vscode/**",
+    "**/uploads/**",
+    "**/*.db",
+    "**/*.db-wal",
+    "**/*.db-shm"
+  ]
+}
