@@ -13,6 +13,105 @@ from ultralytics import YOLO
 MODEL_PATH = "best.onnx" if os.path.exists("best.onnx") else "best.pt"
 DB_PATH = "medicines_pro.db"
 
+EG_DRUG_MATCH_THRESHOLD = 86.0
+LEGACY_MED_MATCH_THRESHOLD = 88.0
+
+PACKAGING_STOPWORDS = {
+    "sterile",
+    "solution",
+    "solutions",
+    "sol",
+    "soln",
+    "drops",
+    "drop",
+    "eye",
+    "eyes",
+    "ear",
+    "nasal",
+    "ophthalmic",
+    "otic",
+    "tablet",
+    "tablets",
+    "tab",
+    "tabs",
+    "cap",
+    "caps",
+    "capsule",
+    "capsules",
+    "cream",
+    "ointment",
+    "oint",
+    "gel",
+    "lotion",
+    "syrup",
+    "syr",
+    "suspension",
+    "susp",
+    "injection",
+    "inj",
+    "spray",
+    "oral",
+    "topical",
+    "external",
+    "internal",
+    "use",
+    "only",
+    "for",
+    "with",
+    "and",
+    "the",
+    "ab",
+    "extra",
+    "forte",
+    "plus",
+    "max",
+    "advance",
+    "sr",
+    "er",
+    "xr",
+    "mr",
+    "cr",
+    "ds",
+    "fc",
+    "fct",
+    "fctabs",
+    "sdu",
+    "vial",
+    "amp",
+    "ampoule",
+    "ampoules",
+    "sachet",
+    "sachets",
+    "powder",
+    "bottle",
+    "pack",
+    "box",
+    "strip",
+    "exp",
+    "mfg",
+    "lot",
+    "bn",
+    "batch",
+    "na",
+    "mg",
+    "ml",
+    "gm",
+    "g",
+    "mcg",
+    "iu",
+    "unit",
+    "units",
+    "pct",
+    "percent",
+    "water",
+    "acid",
+    "sodium",
+    "hydrochloride",
+    "hcl",
+    "sulfate",
+    "sulphate",
+}
+
 
 def _ensure_sslmode(dsn: str) -> str:
     lower = dsn.lower()
@@ -33,13 +132,126 @@ def _connect_postgres(dsn: str):
     return psycopg.connect(_ensure_sslmode(dsn), prepare_threshold=None, autocommit=True)
 
 
-def _load_medicine_index_postgres(dsn: str):
+def normalize_text(text: str) -> str:
+    if not text:
+        return ""
+    text = text.lower().strip()
+    text = re.sub(r"[^a-z0-9\s]", " ", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def extract_brand_stem(raw_name: str) -> str:
+    norm = normalize_text(raw_name)
+    if not norm:
+        return ""
+    kept = []
+    for tok in norm.split():
+        if tok.isdigit() or re.fullmatch(r"\d+(mg|ml|gm|g|mcg|iu|pct)?", tok):
+            break
+        if tok in PACKAGING_STOPWORDS:
+            if kept:
+                break
+            continue
+        kept.append(tok)
+        if len(kept) >= 3:
+            break
+    return " ".join(kept)
+
+
+def extract_candidate_queries(ocr_candidates: list) -> list[str]:
+    meaningful_tokens: list[str] = []
+    seen_tokens: set[str] = set()
+    queries: list[str] = []
+    seen_queries: set[str] = set()
+
+    def _add_query(q: str) -> None:
+        cleaned = q.strip()
+        if not cleaned or cleaned in seen_queries:
+            return
+        toks = cleaned.split()
+        if all(t in PACKAGING_STOPWORDS or t.isdigit() for t in toks):
+            return
+        alpha_len = sum(len(t) for t in toks if not t.isdigit())
+        if alpha_len < 4:
+            return
+        seen_queries.add(cleaned)
+        queries.append(cleaned)
+
+    for raw in ocr_candidates:
+        norm = normalize_text(str(raw))
+        if not norm:
+            continue
+        filtered_line = [
+            t
+            for t in norm.split()
+            if t not in PACKAGING_STOPWORDS
+            and not t.isdigit()
+            and not re.fullmatch(r"\d+(mg|ml|gm|g|mcg|iu)", t)
+            and len(t) >= 3
+        ]
+        if not filtered_line:
+            continue
+
+        # Individual strong tokens (catches e.g. "Polyfresh" inside a longer OCR line)
+        for tok in filtered_line:
+            if len(tok) >= 4:
+                _add_query(tok)
+            if tok not in seen_tokens:
+                seen_tokens.add(tok)
+                meaningful_tokens.append(tok)
+
+        # Adjacent pairs within the same line (catches multi-word brands)
+        for i in range(len(filtered_line) - 1):
+            _add_query(f"{filtered_line[i]} {filtered_line[i + 1]}")
+
+        if len(filtered_line) <= 3:
+            _add_query(" ".join(filtered_line))
+
+    if len(meaningful_tokens) >= 2:
+        _add_query(f"{meaningful_tokens[0]} {meaningful_tokens[1]}")
+
+    return queries
+
+
+def _load_eg_drugs_index_postgres(dsn: str):
+    with _connect_postgres(dsn) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, trade_name_en, active_ingredient
+                FROM drugs
+                WHERE trade_name_en IS NOT NULL AND trade_name_en <> ''
+                ORDER BY id
+                """
+            )
+            rows = cur.fetchall()
+    stems = []
+    full_names = []
+    ids = []
+    for row_id, trade_en, _active in rows:
+        stem = extract_brand_stem(trade_en)
+        full_norm = normalize_text(trade_en)
+        if not stem and not full_norm:
+            continue
+        stems.append(stem or full_norm)
+        full_names.append(full_norm)
+        ids.append(row_id)
+    return stems, full_names, ids
+
+
+def _load_legacy_medicines_index_postgres(dsn: str):
     with _connect_postgres(dsn) as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT id, search_key FROM medicines ORDER BY id")
             rows = cur.fetchall()
-    keys = [r[1] for r in rows]
-    ids = [r[0] for r in rows]
+    keys = []
+    ids = []
+    for row_id, search_key in rows:
+        norm = normalize_text(search_key or "")
+        if not norm or norm in PACKAGING_STOPWORDS:
+            continue
+        keys.append(norm)
+        ids.append(row_id)
     return keys, ids
 
 
@@ -56,17 +268,39 @@ def _load_medicine_index_sqlite():
         rows = cursor.fetchall()
     finally:
         conn.close()
-    keys = [r[1] for r in rows]
-    ids = [r[0] for r in rows]
+    keys = []
+    ids = []
+    for row_id, search_key in rows:
+        norm = normalize_text(search_key or "")
+        if not norm or norm in PACKAGING_STOPWORDS:
+            continue
+        keys.append(norm)
+        ids.append(row_id)
     return keys, ids
 
 
 def load_medicine_index():
     dsn = _get_database_url()
     if dsn:
-        return _load_medicine_index_postgres(dsn)
+        return _load_legacy_medicines_index_postgres(dsn)
     return _load_medicine_index_sqlite()
 
+
+def load_all_indexes():
+    dsn = _get_database_url()
+    if dsn:
+        eg_stems, eg_full, eg_ids = _load_eg_drugs_index_postgres(dsn)
+        med_keys, med_ids = _load_legacy_medicines_index_postgres(dsn)
+        return eg_stems, eg_full, eg_ids, med_keys, med_ids
+    med_keys, med_ids = _load_medicine_index_sqlite()
+    return [], [], [], med_keys, med_ids
+
+
+EG_DRUG_STEMS: list[str] = []
+EG_DRUG_FULL_KEYS: list[str] = []
+EG_DRUG_IDS: list[int] = []
+MED_KEYS: list[str] = []
+MED_IDS: list[int] = []
 
 print(f"جاري تحميل محرك ONNX ({MODEL_PATH})...")
 t_init = time.time()
@@ -79,9 +313,12 @@ ocr_engine = RapidOCR(
     rec_batch_num=6,
 )
 
-MED_KEYS, MED_IDS = load_medicine_index()
+EG_DRUG_STEMS, EG_DRUG_FULL_KEYS, EG_DRUG_IDS, MED_KEYS, MED_IDS = load_all_indexes()
 _backend_label = "Supabase PostgreSQL" if _get_database_url() else f"SQLite ({DB_PATH})"
-print(f"جاهز للعمل في {round(time.time() - t_init, 2)} ثانية ({len(MED_KEYS)} دواء - {_backend_label}).\n")
+print(
+    f"جاهز للعمل في {round(time.time() - t_init, 2)} ثانية "
+    f"(أدوية مصرية: {len(EG_DRUG_IDS)} | medicines: {len(MED_KEYS)} - {_backend_label}).\n"
+)
 
 
 def enhance_for_expiry(cropped_img):
@@ -156,10 +393,120 @@ def parse_expiry_date(raw_texts: list) -> dict:
     return {"parsed_date": None, "status": "غير واضح (صوّر جانب العلبة أو ظهر الشريط)"}
 
 
-def normalize_text(text: str) -> str:
-    text = text.lower().strip()
-    text = re.sub(r"[^a-z0-9\s]", "", text)
-    return re.sub(r"\s+", " ", text)
+def _match_against_index(
+    queries: list[str],
+    keys: list[str],
+    ids: list[int],
+    threshold: float,
+) -> tuple[int | None, float, str]:
+    if not queries or not keys:
+        return None, 0.0, ""
+
+    best_id = None
+    best_score = 0.0
+    matched_text = ""
+
+    for q in queries:
+        match = process.extractOne(q, keys, scorer=fuzz.ratio)
+        if match:
+            cand_key, score, idx = match
+            # Prevent a short single token from matching a completely different long key.
+            if score > best_score and cand_key not in PACKAGING_STOPWORDS:
+                best_score = float(score)
+                best_id = ids[idx]
+                matched_text = q
+                if best_score == 100.0:
+                    break
+
+    if best_id is None or best_score < threshold:
+        return None, best_score, matched_text
+    return best_id, best_score, matched_text
+
+
+def _fetch_eg_drug_details_postgres(dsn: str, drug_id: int) -> dict | None:
+    with _connect_postgres(dsn) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, trade_name_en, trade_name_ar, active_ingredient,
+                       manufacturer, drug_class, route, price_egp, uses_ar
+                FROM drugs
+                WHERE id = %s
+                """,
+                (drug_id,),
+            )
+            row = cur.fetchone()
+            if not row:
+                return None
+
+            (
+                _id,
+                trade_name_en,
+                trade_name_ar,
+                active_ingredient,
+                manufacturer,
+                drug_class,
+                route,
+                price_egp,
+                uses_ar,
+            ) = row
+
+            ingredients = []
+            if active_ingredient:
+                for part in str(active_ingredient).split("+"):
+                    clean_ing = part.strip()
+                    if clean_ing:
+                        ingredients.append({"name": clean_ing, "strength": ""})
+
+            alternatives = []
+            if active_ingredient:
+                cur.execute(
+                    """
+                    SELECT DISTINCT trade_name_en, COALESCE(drug_class, '')
+                    FROM drugs
+                    WHERE active_ingredient = %s AND id <> %s
+                      AND trade_name_en IS NOT NULL AND trade_name_en <> ''
+                    LIMIT 5
+                    """,
+                    (active_ingredient, drug_id),
+                )
+                alternatives = [
+                    {"brand_name": r[0], "dosage_form": r[1]} for r in cur.fetchall()
+                ]
+
+    dosages = []
+    if uses_ar:
+        dosages.append(
+            {
+                "age_category": "General",
+                "age_description": "الاستخدام",
+                "instruction": uses_ar,
+                "max_daily_dose": "",
+            }
+        )
+
+    warnings = ""
+    if price_egp is not None:
+        warnings = f"السعر الاسترشادي في مصر: {price_egp} جنيه"
+    if manufacturer:
+        mfg_text = f"الشركة المصنعة: {manufacturer}"
+        warnings = f"{warnings} | {mfg_text}" if warnings else mfg_text
+
+    return {
+        "brand_name": trade_name_en,
+        "brand_name_ar": trade_name_ar,
+        "dosage_form": route or drug_class or "",
+        "active_ingredients": ingredients,
+        "dosages_by_age": dosages,
+        "alternatives": alternatives,
+        "warnings": warnings,
+        "manufacturer": manufacturer,
+        "drug_class": drug_class,
+        "route": route,
+        "price_egp": float(price_egp) if price_egp is not None else None,
+        "uses_ar": uses_ar,
+        "source": "egyptian_drugs",
+    }
 
 
 def _fetch_medicine_details_postgres(dsn: str, best_med_id: int) -> dict | None:
@@ -225,6 +572,7 @@ def _fetch_medicine_details_postgres(dsn: str, best_med_id: int) -> dict | None:
         "active_ingredients": ingredients,
         "dosages_by_age": dosages,
         "alternatives": alternatives,
+        "source": "medicines",
     }
 
 
@@ -285,52 +633,84 @@ def _fetch_medicine_details_sqlite(best_med_id: int) -> dict | None:
         "active_ingredients": ingredients,
         "dosages_by_age": dosages,
         "alternatives": alternatives,
+        "source": "medicines",
     }
 
 
-def get_medicine_details(ocr_candidates: list, threshold: int = 75) -> dict:
-    if not ocr_candidates:
-        return {"status": "not_found"}
+def match_ocr_to_medicine(ocr_candidates: list) -> dict:
+    queries = extract_candidate_queries(ocr_candidates)
+    if not queries:
+        return {
+            "status": "not_found",
+            "reason": "unrecognized_or_generic_text",
+            "ocr_detected": ocr_candidates,
+            "best_score": 0.0,
+        }
 
-    ignore_words = {"tablets", "capsules", "syrup", "mg", "ml", "for oral use"}
-    filtered = [t for t in ocr_candidates if t.lower() not in ignore_words]
-
-    queries = filtered[:4]
-    if len(filtered) >= 2:
-        queries.append(f"{filtered[0]} {filtered[1]}")
-
-    best_med_id = None
-    best_score = 0
-    matched_text = ""
-
-    for q in queries:
-        clean_q = normalize_text(q)
-        if len(clean_q) < 3:
-            continue
-        match = process.extractOne(clean_q, MED_KEYS, scorer=fuzz.WRatio)
-        if match and match[1] > best_score:
-            best_score = match[1]
-            best_med_id = MED_IDS[match[2]]
-            matched_text = q
-            if best_score == 100.0:
-                break
-
-    if not best_med_id or best_score < threshold:
-        return {"status": "not_found", "ocr_detected": ocr_candidates, "best_score": round(best_score, 2)}
-
-    dsn = _get_database_url()
-    details = (
-        _fetch_medicine_details_postgres(dsn, best_med_id)
-        if dsn
-        else _fetch_medicine_details_sqlite(best_med_id)
+    # 1. Prioritize Egyptian drugs table (brand stem match first).
+    eg_id, eg_score, eg_query = _match_against_index(
+        queries, EG_DRUG_STEMS, EG_DRUG_IDS, EG_DRUG_MATCH_THRESHOLD
     )
-    if not details:
-        return {"status": "not_found", "ocr_detected": ocr_candidates, "best_score": round(best_score, 2)}
+    if eg_id is not None:
+        return {
+            "source": "egyptian_drugs",
+            "id": eg_id,
+            "score": round(eg_score, 2),
+            "matched_from": eg_query,
+        }
+
+    # 2. Fallback to OpenFDA/legacy medicines table with stricter threshold.
+    med_id, med_score, med_query = _match_against_index(
+        queries, MED_KEYS, MED_IDS, LEGACY_MED_MATCH_THRESHOLD
+    )
+    if med_id is not None:
+        return {
+            "source": "medicines",
+            "id": med_id,
+            "score": round(med_score, 2),
+            "matched_from": med_query,
+        }
 
     return {
+        "status": "not_found",
+        "reason": "low_confidence",
+        "ocr_detected": ocr_candidates,
+        "best_score": round(max(eg_score, med_score), 2),
+    }
+
+
+def get_medicine_details(ocr_candidates: list, threshold: float = EG_DRUG_MATCH_THRESHOLD) -> dict:
+    if not ocr_candidates:
+        return {"status": "not_found", "reason": "no_text_detected"}
+
+    match_res = match_ocr_to_medicine(ocr_candidates)
+    if match_res.get("status") == "not_found":
+        return match_res
+
+    dsn = _get_database_url()
+    source = match_res["source"]
+    matched_id = match_res["id"]
+
+    if source == "egyptian_drugs" and dsn:
+        details = _fetch_eg_drug_details_postgres(dsn, matched_id)
+    elif dsn:
+        details = _fetch_medicine_details_postgres(dsn, matched_id)
+    else:
+        details = _fetch_medicine_details_sqlite(matched_id)
+
+    if not details:
+        return {
+            "status": "not_found",
+            "reason": "record_missing",
+            "ocr_detected": ocr_candidates,
+            "best_score": match_res["score"],
+        }
+
+    result = {
         "status": "matched",
-        "matched_from": matched_text,
-        "confidence": round(best_score, 2),
+        "source": details.get("source", source),
+        "matched_from": match_res["matched_from"],
+        "confidence": match_res["score"],
         "brand_name": details["brand_name"],
         "dosage_form": details["dosage_form"],
         "active_ingredients": details["active_ingredients"],
@@ -338,6 +718,10 @@ def get_medicine_details(ocr_candidates: list, threshold: int = 75) -> dict:
         "alternatives": details["alternatives"],
         "warnings": details["warnings"],
     }
+    for opt_key in ("brand_name_ar", "manufacturer", "drug_class", "route", "price_egp", "uses_ar"):
+        if opt_key in details:
+            result[opt_key] = details[opt_key]
+    return result
 
 
 def scan_medicine_turbo(image_paths: list) -> dict:
