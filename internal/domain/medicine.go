@@ -62,6 +62,16 @@ type EgyptianAlternative struct {
 	ActiveIngredient string   `json:"active_ingredient,omitempty"`
 }
 
+// DosageAR holds an Arabic-translated dosage entry.
+type DosageAR struct {
+	AgeCategory      string `json:"age_category"`
+	AgeGroupAR       string `json:"age_group_ar"`
+	AgeDescription   string `json:"age_description,omitempty"`
+	AgeDescriptionAR string `json:"age_description_ar,omitempty"`
+	InstructionsAR   string `json:"instructions_ar"`
+	MaxDailyAR       string `json:"max_daily_ar,omitempty"`
+}
+
 // MedicineDetail holds complete medicine information including ingredients, dosages, and alternatives.
 type MedicineDetail struct {
 	Medicine
@@ -69,12 +79,16 @@ type MedicineDetail struct {
 	DrugClass               string                `json:"drug_class,omitempty"`
 	PriceEGP                *float64              `json:"price_egp,omitempty"`
 	UsesAR                  string                `json:"uses_ar,omitempty"`
+	IndicationsAR           string                `json:"indications_ar,omitempty"`
+	WarningsAR              string                `json:"warnings_ar,omitempty"`
 	ClinicalReferenceSource string                `json:"clinical_reference_source,omitempty"`
 	ActiveIngredients       []ActiveIngredient    `json:"active_ingredients"`
 	DosagesByAge            []Dosage              `json:"dosages_by_age"`
 	Dosages                 []Dosage              `json:"dosages,omitempty"`
+	DosagesAR               []DosageAR            `json:"dosages_ar,omitempty"`
 	Alternatives            []MedicineAlternative `json:"alternatives"`
 	EgAlternatives          []EgyptianAlternative `json:"eg_alternatives,omitempty"`
+	TranslationNote         string                `json:"translation_note,omitempty"`
 	Disclaimer              string                `json:"disclaimer,omitempty"`
 }
 

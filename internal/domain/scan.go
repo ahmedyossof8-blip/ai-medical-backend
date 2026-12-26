@@ -38,13 +38,17 @@ type AIMedicineResult struct {
 	PriceEGP                *float64              `json:"price_egp,omitempty"`
 	UsesAR                  string                `json:"uses_ar,omitempty"`
 	Indications             string                `json:"indications,omitempty"`
+	IndicationsAR           string                `json:"indications_ar,omitempty"`
+	WarningsAR              string                `json:"warnings_ar,omitempty"`
 	ClinicalReferenceSource string                `json:"clinical_reference_source,omitempty"`
 	ActiveIngredients       []ActiveIngredient    `json:"active_ingredients,omitempty"`
 	DosagesByAge            []Dosage              `json:"dosages_by_age,omitempty"`
 	Dosages                 []Dosage              `json:"dosages,omitempty"`
+	DosagesAR               []DosageAR            `json:"dosages_ar,omitempty"`
 	Alternatives            []MedicineAlternative `json:"alternatives,omitempty"`
 	EgAlternatives          []EgyptianAlternative `json:"eg_alternatives,omitempty"`
 	Warnings                string                `json:"warnings,omitempty"`
+	TranslationNote         string                `json:"translation_note,omitempty"`
 	Disclaimer              string                `json:"disclaimer,omitempty"`
 	OCRDetected             []string              `json:"ocr_detected,omitempty"`
 	BestScore               float64               `json:"best_score,omitempty"`

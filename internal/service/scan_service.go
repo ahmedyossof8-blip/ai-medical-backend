@@ -87,12 +87,16 @@ func (s *scanService) Analyze(
 				DrugClass:               aiResp.Medicine.DrugClass,
 				PriceEGP:                aiResp.Medicine.PriceEGP,
 				UsesAR:                  aiResp.Medicine.UsesAR,
+				IndicationsAR:           aiResp.Medicine.IndicationsAR,
+				WarningsAR:              aiResp.Medicine.WarningsAR,
 				ClinicalReferenceSource: aiResp.Medicine.ClinicalReferenceSource,
 				ActiveIngredients:       aiResp.Medicine.ActiveIngredients,
 				DosagesByAge:            dosages,
 				Dosages:                 dosages,
+				DosagesAR:               aiResp.Medicine.DosagesAR,
 				Alternatives:            aiResp.Medicine.Alternatives,
 				EgAlternatives:          aiResp.Medicine.EgAlternatives,
+				TranslationNote:         aiResp.Medicine.TranslationNote,
 				Disclaimer:              aiResp.Medicine.Disclaimer,
 			}
 		} else {

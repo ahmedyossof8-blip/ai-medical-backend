@@ -10,6 +10,21 @@ from rapidfuzz import fuzz, process
 from rapidocr_onnxruntime import RapidOCR
 from ultralytics import YOLO
 
+try:
+    from translator import (
+        TRANSLATION_NOTE_AR,
+        translate_dosages_to_arabic,
+        translate_to_arabic,
+    )
+except ImportError:
+    TRANSLATION_NOTE_AR = "ترجمة آلية استرشادية — تأكد من النشرة الأصلية أو الصيدلي قبل الاستخدام."
+
+    def translate_to_arabic(text, db_conn_fn=None):
+        return text or ""
+
+    def translate_dosages_to_arabic(dosages, db_conn_fn=None):
+        return []
+
 MODEL_PATH = "best.onnx" if os.path.exists("best.onnx") else "best.pt"
 DB_PATH = "medicines_pro.db"
 
@@ -779,6 +794,14 @@ def _fetch_eg_drug_details_postgres(dsn: str, drug_id: int) -> dict | None:
     elif manufacturer and not warnings:
         warnings = f"الشركة المصنعة: {manufacturer}"
 
+    def _db_conn_factory():
+        return _connect_postgres(dsn)
+
+    indications_text = ref["indications"] or ""
+    indications_ar = translate_to_arabic(indications_text, _db_conn_factory) if indications_text else ""
+    warnings_ar = translate_to_arabic(warnings, _db_conn_factory) if warnings else ""
+    dosages_ar = translate_dosages_to_arabic(dosages, _db_conn_factory) if dosages else []
+
     return {
         "brand_name": trade_name_en,
         "brand_name_ar": trade_name_ar,
@@ -786,10 +809,14 @@ def _fetch_eg_drug_details_postgres(dsn: str, drug_id: int) -> dict | None:
         "active_ingredients": ingredients,
         "dosages_by_age": dosages,
         "dosages": dosages,
-        "indications": ref["indications"],
+        "dosages_ar": dosages_ar,
+        "indications": indications_text,
+        "indications_ar": indications_ar,
         "alternatives": alternatives,
         "eg_alternatives": eg_alternatives,
         "warnings": warnings,
+        "warnings_ar": warnings_ar,
+        "translation_note": TRANSLATION_NOTE_AR if (indications_ar or warnings_ar or dosages_ar) else "",
         "manufacturer": manufacturer,
         "drug_class": drug_class,
         "route": route,
@@ -1020,7 +1047,11 @@ def get_medicine_details(ocr_candidates: list, threshold: float = EG_DRUG_MATCH_
         "eg_alternatives",
         "clinical_reference_source",
         "indications",
+        "indications_ar",
+        "warnings_ar",
         "dosages",
+        "dosages_ar",
+        "translation_note",
         "disclaimer",
     ):
         if opt_key in details:
