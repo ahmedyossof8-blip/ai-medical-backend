@@ -22,15 +22,18 @@ AGE_CATEGORY_AR = {
 }
 
 MAX_CACHE_SIZE = 2048
-MAX_CHUNK_CHARS = 3800
+GOOGLE_MAX_CHUNK_CHARS = 3800
+MYMEMORY_MAX_CHUNK_CHARS = 450
 
 _cache_lock = threading.Lock()
 _lru_cache: OrderedDict[str, str] = OrderedDict()
 
-# Protect numbers + clinical units/terms so machine translation never alters dosages.
+# Leading attribution tag like "[Acetaminophen] ..." or "[Ref: Brand] ..."
+_LEADING_TAG_RE = re.compile(r"^\s*(\[(?:Ref:[^\]]+|[A-Za-z][A-Za-z0-9\s\-/]+)\])\s*")
+
+# Protect numbers + clinical units/acronyms inside the text body.
 _PROTECTED_PATTERN = re.compile(
-    r"(\[(?:Ref:[^\]]+|[A-Za-z][A-Za-z\s\-]+)\])"
-    r"|(\b(?:eGFR|GFR|CrCl|AUC|HbA1c|INR|BP|FDA|WHO)\b)"
+    r"(\b(?:eGFR|GFR|CrCl|AUC|HbA1c|INR|BP|FDA|WHO)\b)"
     r"|(\b\d+(?:[.,]\d+)?\s*(?:/\s*\d+(?:[.,]\d+)?)?\s*(?:mL/min(?:/1\.73\s*m2)?|mg/kg|mg/mL|mg/ml|mcg/kg|mg|ml|mL|mcg|gm|g|kg|IU|units?|%|hours?|hrs?|minutes?|mins?|days?|weeks?|months?|years?|times\s+daily)\b)",
     flags=re.IGNORECASE,
 )
@@ -42,6 +45,17 @@ def _text_hash(text: str) -> str:
 
 def _has_arabic(text: str) -> bool:
     return bool(re.search(r"[\u0600-\u06FF]", text or ""))
+
+
+def _is_valid_arabic_translation(source: str, candidate: str) -> bool:
+    if not candidate:
+        return False
+    cand = candidate.strip()
+    if not cand or cand == source.strip():
+        return False
+    if not _has_arabic(cand):
+        return False
+    return True
 
 
 def _lru_get(key: str) -> str | None:
@@ -71,13 +85,16 @@ def _db_cache_get(db_conn_fn: Callable | None, key: str) -> str | None:
                     (key,),
                 )
                 row = cur.fetchone()
-                return row[0] if row else None
-    except Exception:
+                if row and _has_arabic(row[0]):
+                    return row[0]
+                return None
+    except Exception as exc:
+        logger.warning("translations_cache read failed: %s", exc)
         return None
 
 
 def _db_cache_set(db_conn_fn: Callable | None, key: str, source_text: str, translated: str) -> None:
-    if db_conn_fn is None:
+    if db_conn_fn is None or not _is_valid_arabic_translation(source_text, translated):
         return
     try:
         with db_conn_fn() as conn:
@@ -90,15 +107,15 @@ def _db_cache_set(db_conn_fn: Callable | None, key: str, source_text: str, trans
                     """,
                     (key, source_text, translated),
                 )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("translations_cache write failed: %s", exc)
 
 
 def _protect_terms(text: str) -> tuple[str, dict[str, str]]:
     tokens: dict[str, str] = {}
 
     def _repl(match: re.Match) -> str:
-        placeholder = f"__MEDTOK_{len(tokens)}__"
+        placeholder = f"[[U{len(tokens)}]]"
         tokens[placeholder] = match.group(0)
         return placeholder
 
@@ -109,14 +126,16 @@ def _protect_terms(text: str) -> tuple[str, dict[str, str]]:
 def _restore_terms(text: str, tokens: dict[str, str]) -> str:
     restored = text
     for placeholder, original in tokens.items():
-        restored = restored.replace(placeholder, original)
-        # Handle translators inserting spaces or lowercasing tokens.
-        relaxed = re.escape(placeholder).replace("_", r"\s*_?\s*")
-        restored = re.sub(relaxed, original, restored, flags=re.IGNORECASE)
+        if placeholder in restored:
+            restored = restored.replace(placeholder, original)
+            continue
+        idx = placeholder.strip("[]")
+        relaxed = re.compile(rf"\[\s*\[\s*{re.escape(idx)}\s*\]\s*\]", flags=re.IGNORECASE)
+        restored = relaxed.sub(original, restored)
     return restored
 
 
-def _split_chunks(text: str, max_len: int = MAX_CHUNK_CHARS) -> list[str]:
+def _split_chunks(text: str, max_len: int) -> list[str]:
     if len(text) <= max_len:
         return [text]
     chunks: list[str] = []
@@ -134,23 +153,100 @@ def _split_chunks(text: str, max_len: int = MAX_CHUNK_CHARS) -> list[str]:
             current_len += len(segment)
     if current:
         chunks.append("".join(current))
-    return chunks
+
+    # Hard-split any single segment that still exceeds max_len.
+    final_chunks: list[str] = []
+    for ch in chunks:
+        if len(ch) <= max_len:
+            final_chunks.append(ch)
+        else:
+            for i in range(0, len(ch), max_len):
+                final_chunks.append(ch[i : i + max_len])
+    return final_chunks
 
 
-def _translate_raw_google(text: str) -> str:
+def _translate_with_google(text: str) -> str:
     from deep_translator import GoogleTranslator
 
     translator = GoogleTranslator(source="en", target="ar")
-    parts = _split_chunks(text)
-    translated_parts: list[str] = []
+    parts = _split_chunks(text, GOOGLE_MAX_CHUNK_CHARS)
+    out_parts: list[str] = []
     for part in parts:
         stripped = part.strip()
         if not stripped:
-            translated_parts.append(part)
+            out_parts.append(part)
             continue
         out = translator.translate(stripped)
-        translated_parts.append(out if out else stripped)
-    return " ".join(p for p in translated_parts if p).strip()
+        if not out:
+            raise RuntimeError("GoogleTranslator returned empty response")
+        out_parts.append(out)
+    return " ".join(p for p in out_parts if p).strip()
+
+
+def _translate_with_mymemory(text: str) -> str:
+    from deep_translator import MyMemoryTranslator
+
+    translator = MyMemoryTranslator(source="en-US", target="ar-EG")
+    parts = _split_chunks(text, MYMEMORY_MAX_CHUNK_CHARS)
+    out_parts: list[str] = []
+    for part in parts:
+        stripped = part.strip()
+        if not stripped:
+            out_parts.append(part)
+            continue
+        out = translator.translate(stripped)
+        if not out:
+            raise RuntimeError("MyMemoryTranslator returned empty response")
+        out_parts.append(out)
+    return " ".join(p for p in out_parts if p).strip()
+
+
+def _translate_line(line: str) -> str:
+    stripped = line.strip()
+    if not stripped:
+        return line
+
+    # Keep leading attribution tag like "[Acetaminophen]" pinned to the start.
+    prefix_tag = ""
+    body = stripped
+    tag_match = _LEADING_TAG_RE.match(stripped)
+    if tag_match:
+        prefix_tag = tag_match.group(1)
+        body = stripped[tag_match.end() :].strip()
+        if not body:
+            return prefix_tag
+
+    if _has_arabic(body) and not re.search(r"[A-Za-z]{4,}", body):
+        return f"{prefix_tag} {body}".strip()
+
+    protected, tokens = _protect_terms(body)
+
+    providers = (
+        ("GoogleTranslator", _translate_with_google),
+        ("MyMemoryTranslator", _translate_with_mymemory),
+    )
+
+    for provider_name, fn in providers:
+        try:
+            raw_translated = fn(protected)
+            restored = _restore_terms(raw_translated, tokens).strip()
+            if _is_valid_arabic_translation(body, restored):
+                return f"{prefix_tag} {restored}".strip() if prefix_tag else restored
+            logger.warning(
+                "Translation provider '%s' returned unchanged or non-Arabic text (len=%d)",
+                provider_name,
+                len(body),
+            )
+        except Exception as exc:
+            logger.warning(
+                "Translation provider '%s' failed (len=%d): %s",
+                provider_name,
+                len(body),
+                exc,
+            )
+
+    # All providers failed: return exact untouched original line (no corrupted tags/placeholders).
+    return stripped
 
 
 def translate_to_arabic(
@@ -170,25 +266,31 @@ def translate_to_arabic(
 
     key = _text_hash(cleaned)
     cached = _lru_get(key)
-    if cached is not None:
+    if cached is not None and _is_valid_arabic_translation(cleaned, cached):
         return cached
 
     db_cached = _db_cache_get(db_conn_fn, key)
-    if db_cached is not None:
+    if db_cached is not None and _is_valid_arabic_translation(cleaned, db_cached):
         _lru_set(key, db_cached)
         return db_cached
 
     try:
-        protected, tokens = _protect_terms(cleaned)
-        translated = _translate_raw_google(protected)
-        restored = _restore_terms(translated, tokens).strip()
-        if not restored:
-            return cleaned
-        _lru_set(key, restored)
-        _db_cache_set(db_conn_fn, key, cleaned, restored)
-        return restored
+        lines = cleaned.splitlines()
+        translated_lines = [_translate_line(ln) for ln in lines]
+        combined = "\n".join(translated_lines).strip()
+
+        if _is_valid_arabic_translation(cleaned, combined):
+            _lru_set(key, combined)
+            _db_cache_set(db_conn_fn, key, cleaned, combined)
+            return combined
+
+        logger.warning(
+            "All translation providers failed or returned non-Arabic text; returning exact original English (len=%d)",
+            len(cleaned),
+        )
+        return cleaned
     except Exception as exc:
-        logger.warning("Arabic translation failed; falling back to English: %s", exc)
+        logger.warning("Unexpected translation error; returning exact original English: %s", exc)
         return cleaned
 
 
