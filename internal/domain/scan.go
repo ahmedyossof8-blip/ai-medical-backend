@@ -25,17 +25,29 @@ type AIExpiryResult struct {
 
 // AIMedicineResult mirrors the medicine block returned by scan_medicine_turbo.
 type AIMedicineResult struct {
-	Status            string                `json:"status"`
-	MatchedFrom       string                `json:"matched_from,omitempty"`
-	Confidence        float64               `json:"confidence,omitempty"`
-	BrandName         string                `json:"brand_name,omitempty"`
-	DosageForm        string                `json:"dosage_form,omitempty"`
-	ActiveIngredients []ActiveIngredient    `json:"active_ingredients,omitempty"`
-	DosagesByAge      []Dosage              `json:"dosages_by_age,omitempty"`
-	Alternatives      []MedicineAlternative `json:"alternatives,omitempty"`
-	Warnings          string                `json:"warnings,omitempty"`
-	OCRDetected       []string              `json:"ocr_detected,omitempty"`
-	BestScore         float64               `json:"best_score,omitempty"`
+	Status                  string                `json:"status"`
+	Source                  string                `json:"source,omitempty"`
+	MatchedFrom             string                `json:"matched_from,omitempty"`
+	Confidence              float64               `json:"confidence,omitempty"`
+	BrandName               string                `json:"brand_name,omitempty"`
+	BrandNameAR             string                `json:"brand_name_ar,omitempty"`
+	DosageForm              string                `json:"dosage_form,omitempty"`
+	Manufacturer            string                `json:"manufacturer,omitempty"`
+	DrugClass               string                `json:"drug_class,omitempty"`
+	Route                   string                `json:"route,omitempty"`
+	PriceEGP                *float64              `json:"price_egp,omitempty"`
+	UsesAR                  string                `json:"uses_ar,omitempty"`
+	Indications             string                `json:"indications,omitempty"`
+	ClinicalReferenceSource string                `json:"clinical_reference_source,omitempty"`
+	ActiveIngredients       []ActiveIngredient    `json:"active_ingredients,omitempty"`
+	DosagesByAge            []Dosage              `json:"dosages_by_age,omitempty"`
+	Dosages                 []Dosage              `json:"dosages,omitempty"`
+	Alternatives            []MedicineAlternative `json:"alternatives,omitempty"`
+	EgAlternatives          []EgyptianAlternative `json:"eg_alternatives,omitempty"`
+	Warnings                string                `json:"warnings,omitempty"`
+	Disclaimer              string                `json:"disclaimer,omitempty"`
+	OCRDetected             []string              `json:"ocr_detected,omitempty"`
+	BestScore               float64               `json:"best_score,omitempty"`
 }
 
 // AIPredictResponse represents the full JSON payload from POST /internal/predict.

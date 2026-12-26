@@ -68,23 +68,52 @@ func (s *scanService) Analyze(
 		detectedBrandName = aiResp.Medicine.BrandName
 		confidence = aiResp.Medicine.Confidence
 
-		detail, lookupErr := s.medicineRepo.FindByBrandAndForm(ctx, aiResp.Medicine.BrandName, aiResp.Medicine.DosageForm)
-		if lookupErr == nil && detail != nil {
-			medicineID = &detail.ID
-			medicineDetail = detail
-		} else {
-			if lookupErr != nil && !errors.Is(lookupErr, domain.ErrNotFound) {
-				slog.Warn("failed enriching matched medicine from DB", "brand_name", aiResp.Medicine.BrandName, "error", lookupErr)
+		if aiResp.Medicine.Source == "egyptian_drugs" {
+			dosages := aiResp.Medicine.DosagesByAge
+			if len(dosages) == 0 && len(aiResp.Medicine.Dosages) > 0 {
+				dosages = aiResp.Medicine.Dosages
 			}
 			medicineDetail = &domain.MedicineDetail{
 				Medicine: domain.Medicine{
-					BrandName:  aiResp.Medicine.BrandName,
-					DosageForm: aiResp.Medicine.DosageForm,
-					Warnings:   aiResp.Medicine.Warnings,
+					BrandName:    aiResp.Medicine.BrandName,
+					DosageForm:   aiResp.Medicine.DosageForm,
+					Route:        aiResp.Medicine.Route,
+					Manufacturer: aiResp.Medicine.Manufacturer,
+					Indications:  aiResp.Medicine.Indications,
+					Warnings:     aiResp.Medicine.Warnings,
+					Source:       "egyptian_drugs",
 				},
-				ActiveIngredients: aiResp.Medicine.ActiveIngredients,
-				DosagesByAge:      aiResp.Medicine.DosagesByAge,
-				Alternatives:      aiResp.Medicine.Alternatives,
+				BrandNameAR:             aiResp.Medicine.BrandNameAR,
+				DrugClass:               aiResp.Medicine.DrugClass,
+				PriceEGP:                aiResp.Medicine.PriceEGP,
+				UsesAR:                  aiResp.Medicine.UsesAR,
+				ClinicalReferenceSource: aiResp.Medicine.ClinicalReferenceSource,
+				ActiveIngredients:       aiResp.Medicine.ActiveIngredients,
+				DosagesByAge:            dosages,
+				Dosages:                 dosages,
+				Alternatives:            aiResp.Medicine.Alternatives,
+				EgAlternatives:          aiResp.Medicine.EgAlternatives,
+				Disclaimer:              aiResp.Medicine.Disclaimer,
+			}
+		} else {
+			detail, lookupErr := s.medicineRepo.FindByBrandAndForm(ctx, aiResp.Medicine.BrandName, aiResp.Medicine.DosageForm)
+			if lookupErr == nil && detail != nil {
+				medicineID = &detail.ID
+				medicineDetail = detail
+			} else {
+				if lookupErr != nil && !errors.Is(lookupErr, domain.ErrNotFound) {
+					slog.Warn("failed enriching matched medicine from DB", "brand_name", aiResp.Medicine.BrandName, "error", lookupErr)
+				}
+				medicineDetail = &domain.MedicineDetail{
+					Medicine: domain.Medicine{
+						BrandName:  aiResp.Medicine.BrandName,
+						DosageForm: aiResp.Medicine.DosageForm,
+						Warnings:   aiResp.Medicine.Warnings,
+					},
+					ActiveIngredients: aiResp.Medicine.ActiveIngredients,
+					DosagesByAge:      aiResp.Medicine.DosagesByAge,
+					Alternatives:      aiResp.Medicine.Alternatives,
+				}
 			}
 		}
 	} else {

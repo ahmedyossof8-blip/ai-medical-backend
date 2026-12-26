@@ -53,12 +53,29 @@ type MedicineSearchItem struct {
 	IngredientsText string `db:"ingredients_text" json:"ingredients_text"`
 }
 
+// EgyptianAlternative represents an Egyptian drug sharing the same active ingredient(s).
+type EgyptianAlternative struct {
+	TradeNameEN      string   `json:"trade_name_en"`
+	TradeNameAR      string   `json:"trade_name_ar,omitempty"`
+	Manufacturer     string   `json:"manufacturer,omitempty"`
+	PriceEGP         *float64 `json:"price_egp"`
+	ActiveIngredient string   `json:"active_ingredient,omitempty"`
+}
+
 // MedicineDetail holds complete medicine information including ingredients, dosages, and alternatives.
 type MedicineDetail struct {
 	Medicine
-	ActiveIngredients []ActiveIngredient    `json:"active_ingredients"`
-	DosagesByAge      []Dosage              `json:"dosages_by_age"`
-	Alternatives      []MedicineAlternative `json:"alternatives"`
+	BrandNameAR             string                `json:"brand_name_ar,omitempty"`
+	DrugClass               string                `json:"drug_class,omitempty"`
+	PriceEGP                *float64              `json:"price_egp,omitempty"`
+	UsesAR                  string                `json:"uses_ar,omitempty"`
+	ClinicalReferenceSource string                `json:"clinical_reference_source,omitempty"`
+	ActiveIngredients       []ActiveIngredient    `json:"active_ingredients"`
+	DosagesByAge            []Dosage              `json:"dosages_by_age"`
+	Dosages                 []Dosage              `json:"dosages,omitempty"`
+	Alternatives            []MedicineAlternative `json:"alternatives"`
+	EgAlternatives          []EgyptianAlternative `json:"eg_alternatives,omitempty"`
+	Disclaimer              string                `json:"disclaimer,omitempty"`
 }
 
 // MedicineRepository defines read-only queries against medicines_pro.db.

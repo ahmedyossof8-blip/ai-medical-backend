@@ -16,6 +16,55 @@ DB_PATH = "medicines_pro.db"
 EG_DRUG_MATCH_THRESHOLD = 86.0
 LEGACY_MED_MATCH_THRESHOLD = 88.0
 
+MEDICAL_DISCLAIMER_AR = (
+    "معلومات مرجعية استرشادية فقط وليست روشتة طبية — استشر طبيبك أو الصيدلي قبل الاستخدام."
+)
+
+INGREDIENT_ALIAS_GROUPS = [
+    {"paracetamol", "acetaminophen"},
+    {"hyoscine butylbromide", "scopolamine butylbromide"},
+    {"sodium hyaluronate", "hyaluronic acid", "hyaluronate sodium"},
+    {"salbutamol", "albuterol"},
+]
+
+INGREDIENT_ALIAS_MAP: dict[str, list[str]] = {}
+for _group in INGREDIENT_ALIAS_GROUPS:
+    _sorted_group = sorted(_group)
+    for _term in _sorted_group:
+        INGREDIENT_ALIAS_MAP[_term] = _sorted_group
+
+GENERIC_INGREDIENT_WORDS = {
+    "sodium",
+    "potassium",
+    "calcium",
+    "magnesium",
+    "hydrochloride",
+    "hcl",
+    "acid",
+    "water",
+    "sulfate",
+    "sulphate",
+    "citrate",
+    "maleate",
+    "tartrate",
+    "phosphate",
+    "acetate",
+    "succinate",
+    "fumarate",
+    "bromide",
+    "chloride",
+    "nitrate",
+    "base",
+    "anhydrous",
+    "monohydrate",
+    "dihydrate",
+    "trihydrate",
+    "hydrate",
+    "salt",
+    "sterile",
+    "solution",
+}
+
 PACKAGING_STOPWORDS = {
     "sterile",
     "solution",
@@ -138,6 +187,211 @@ def normalize_text(text: str) -> str:
     text = text.lower().strip()
     text = re.sub(r"[^a-z0-9\s]", " ", text)
     return re.sub(r"\s+", " ", text).strip()
+
+
+def parse_active_ingredients(raw_str: str | None) -> list[list[str]]:
+    if not raw_str:
+        return []
+    parts = re.split(r"[+/,]", str(raw_str))
+    ingredient_groups: list[list[str]] = []
+    seen_canonical: set[str] = set()
+
+    for part in parts:
+        cleaned_part = part.strip()
+        if not cleaned_part:
+            continue
+
+        # Handle parenthetical aliases like "PARACETAMOL(ACETAMINOPHEN)"
+        raw_variants = re.findall(r"\(([^)]+)\)", cleaned_part)
+        main_name = re.sub(r"\([^)]*\)", " ", cleaned_part)
+        candidates = [main_name] + raw_variants
+
+        expanded_variants: list[str] = []
+        seen_var: set[str] = set()
+        for cand in candidates:
+            norm = normalize_text(cand)
+            if not norm or norm in GENERIC_INGREDIENT_WORDS:
+                continue
+            tokens = [t for t in norm.split() if t]
+            if not tokens or all(t in GENERIC_INGREDIENT_WORDS or t.isdigit() for t in tokens):
+                continue
+            if len(norm) < 3:
+                continue
+            for alias in INGREDIENT_ALIAS_MAP.get(norm, [norm]):
+                if alias not in seen_var:
+                    seen_var.add(alias)
+                    expanded_variants.append(alias)
+
+        if not expanded_variants:
+            continue
+        canonical_key = min(expanded_variants)
+        if canonical_key not in seen_canonical:
+            seen_canonical.add(canonical_key)
+            ingredient_groups.append(expanded_variants)
+
+    return ingredient_groups
+
+
+def _fetch_openfda_reference_postgres(cur, raw_active_ingredient: str | None) -> dict:
+    groups = parse_active_ingredients(raw_active_ingredient)
+    empty_ref = {
+        "clinical_reference_source": "none",
+        "indications": "",
+        "dosages": [],
+        "warnings": "",
+    }
+    if not groups:
+        return empty_ref
+
+    all_terms = sorted({term for grp in groups for term in grp})
+    cur.execute(
+        """
+        SELECT id, normalized_name
+        FROM active_ingredients
+        WHERE normalized_name = ANY(%s)
+        """,
+        (all_terms,),
+    )
+    term_to_ids: dict[str, set[int]] = {}
+    for ing_id, norm_name in cur.fetchall():
+        term_to_ids.setdefault(norm_name, set()).add(ing_id)
+
+    matched_group_ids: list[set[int]] = []
+    for grp in groups:
+        ids = set()
+        for term in grp:
+            ids.update(term_to_ids.get(term, set()))
+        if ids:
+            matched_group_ids.append(ids)
+
+    if not matched_group_ids:
+        return empty_ref
+
+    all_matched_ids = sorted({iid for s in matched_group_ids for iid in s})
+
+    def _canonical_for_id(iid: int) -> str:
+        for grp_idx, grp_ids in enumerate(matched_group_ids):
+            if iid in grp_ids:
+                return f"g{grp_idx}"
+        return f"u{iid}"
+
+    # 1. Exact combination match if every ingredient group matched in active_ingredients.
+    if len(matched_group_ids) == len(groups):
+        target_len = len(groups)
+        cur.execute(
+            """
+            SELECT m.id,
+                   COALESCE(m.indications, ''),
+                   COALESCE(m.warnings, ''),
+                   COUNT(DISTINCT mi.ingredient_id) AS ing_count
+            FROM medicines m
+            JOIN medicine_ingredients mi ON mi.medicine_id = m.id
+            WHERE mi.ingredient_id = ANY(%s)
+            GROUP BY m.id, m.indications, m.warnings
+            HAVING (
+                SELECT COUNT(*) FROM medicine_ingredients mi2 WHERE mi2.medicine_id = m.id
+            ) = %s
+            ORDER BY
+                CASE WHEN COALESCE(m.indications, '') <> '' THEN 0 ELSE 1 END,
+                CASE WHEN COALESCE(m.warnings, '') <> '' THEN 0 ELSE 1 END,
+                m.id ASC
+            LIMIT 5
+            """,
+            (all_matched_ids, target_len),
+        )
+        exact_rows = cur.fetchall()
+        for med_id, indications, warnings, _ing_count in exact_rows:
+            cur.execute(
+                "SELECT ingredient_id FROM medicine_ingredients WHERE medicine_id = %s",
+                (med_id,),
+            )
+            med_ing_groups = {_canonical_for_id(r[0]) for r in cur.fetchall()}
+            if len(med_ing_groups) == target_len and all(k.startswith("g") for k in med_ing_groups):
+                cur.execute(
+                    """
+                    SELECT age_category, COALESCE(age_description, ''), instruction, COALESCE(max_daily_dose, '')
+                    FROM dosages
+                    WHERE medicine_id = %s
+                    ORDER BY id ASC
+                    LIMIT 10
+                    """,
+                    (med_id,),
+                )
+                dosages = [
+                    {
+                        "age_category": r[0],
+                        "age_description": r[1],
+                        "instruction": r[2],
+                        "max_daily_dose": r[3],
+                    }
+                    for r in cur.fetchall()
+                ]
+                if indications or warnings or dosages:
+                    return {
+                        "clinical_reference_source": "openfda_exact",
+                        "indications": indications,
+                        "dosages": dosages,
+                        "warnings": warnings,
+                    }
+
+    # 2. Per-ingredient reference fallback (clearly labeled; never mix unrelated warnings).
+    ing_indications: list[str] = []
+    ing_warnings: list[str] = []
+    ing_dosages: list[dict] = []
+    for grp, grp_ids in zip(groups, matched_group_ids):
+        label = grp[0].title()
+        cur.execute(
+            """
+            SELECT m.id, COALESCE(m.indications, ''), COALESCE(m.warnings, '')
+            FROM medicines m
+            JOIN medicine_ingredients mi ON mi.medicine_id = m.id
+            WHERE mi.ingredient_id = ANY(%s)
+            ORDER BY
+                (SELECT COUNT(*) FROM medicine_ingredients mi2 WHERE mi2.medicine_id = m.id) ASC,
+                CASE WHEN COALESCE(m.indications, '') <> '' THEN 0 ELSE 1 END,
+                CASE WHEN COALESCE(m.warnings, '') <> '' THEN 0 ELSE 1 END,
+                m.id ASC
+            LIMIT 1
+            """,
+            (sorted(grp_ids),),
+        )
+        ref_row = cur.fetchone()
+        if not ref_row:
+            continue
+        med_id, ind, warn = ref_row
+        if ind:
+            ing_indications.append(f"[{label}] {ind}")
+        if warn:
+            ing_warnings.append(f"[{label}] {warn}")
+        cur.execute(
+            """
+            SELECT age_category, COALESCE(age_description, ''), instruction, COALESCE(max_daily_dose, '')
+            FROM dosages
+            WHERE medicine_id = %s
+            ORDER BY id ASC
+            LIMIT 4
+            """,
+            (med_id,),
+        )
+        for r in cur.fetchall():
+            ing_dosages.append(
+                {
+                    "age_category": r[0],
+                    "age_description": f"{label} — {r[1]}" if r[1] else label,
+                    "instruction": r[2],
+                    "max_daily_dose": r[3],
+                }
+            )
+
+    if ing_indications or ing_warnings or ing_dosages:
+        return {
+            "clinical_reference_source": "openfda_ingredient",
+            "indications": "\n".join(ing_indications),
+            "dosages": ing_dosages,
+            "warnings": "\n".join(ing_warnings),
+        }
+
+    return empty_ref
 
 
 def extract_brand_stem(raw_name: str) -> str:
@@ -458,24 +712,42 @@ def _fetch_eg_drug_details_postgres(dsn: str, drug_id: int) -> dict | None:
                     if clean_ing:
                         ingredients.append({"name": clean_ing, "strength": ""})
 
+            eg_alternatives = []
             alternatives = []
             if active_ingredient:
                 cur.execute(
                     """
-                    SELECT DISTINCT trade_name_en, COALESCE(drug_class, '')
+                    SELECT DISTINCT ON (trade_name_en)
+                           trade_name_en, trade_name_ar, manufacturer,
+                           price_egp, active_ingredient, COALESCE(drug_class, '')
                     FROM drugs
-                    WHERE active_ingredient = %s AND id <> %s
+                    WHERE UPPER(TRIM(active_ingredient)) = UPPER(TRIM(%s))
+                      AND id <> %s
                       AND trade_name_en IS NOT NULL AND trade_name_en <> ''
-                    LIMIT 5
+                    ORDER BY trade_name_en, price_egp ASC NULLS LAST
+                    LIMIT 40
                     """,
                     (active_ingredient, drug_id),
                 )
-                alternatives = [
-                    {"brand_name": r[0], "dosage_form": r[1]} for r in cur.fetchall()
-                ]
+                alt_rows = cur.fetchall()
+                alt_rows.sort(key=lambda r: (r[3] is None, float(r[3]) if r[3] is not None else 0.0, r[0]))
+                for r in alt_rows[:10]:
+                    alt_price = float(r[3]) if r[3] is not None else None
+                    eg_alternatives.append(
+                        {
+                            "trade_name_en": r[0],
+                            "trade_name_ar": r[1],
+                            "manufacturer": r[2],
+                            "price_egp": alt_price,
+                            "active_ingredient": r[4],
+                        }
+                    )
+                    alternatives.append({"brand_name": r[0], "dosage_form": r[5]})
 
-    dosages = []
-    if uses_ar:
+            ref = _fetch_openfda_reference_postgres(cur, active_ingredient)
+
+    dosages = list(ref["dosages"])
+    if not dosages and uses_ar:
         dosages.append(
             {
                 "age_category": "General",
@@ -485,12 +757,11 @@ def _fetch_eg_drug_details_postgres(dsn: str, drug_id: int) -> dict | None:
             }
         )
 
-    warnings = ""
-    if price_egp is not None:
+    warnings = ref["warnings"] or ""
+    if price_egp is not None and not warnings:
         warnings = f"السعر الاسترشادي في مصر: {price_egp} جنيه"
-    if manufacturer:
-        mfg_text = f"الشركة المصنعة: {manufacturer}"
-        warnings = f"{warnings} | {mfg_text}" if warnings else mfg_text
+    elif manufacturer and not warnings:
+        warnings = f"الشركة المصنعة: {manufacturer}"
 
     return {
         "brand_name": trade_name_en,
@@ -498,13 +769,18 @@ def _fetch_eg_drug_details_postgres(dsn: str, drug_id: int) -> dict | None:
         "dosage_form": route or drug_class or "",
         "active_ingredients": ingredients,
         "dosages_by_age": dosages,
+        "dosages": dosages,
+        "indications": ref["indications"],
         "alternatives": alternatives,
+        "eg_alternatives": eg_alternatives,
         "warnings": warnings,
         "manufacturer": manufacturer,
         "drug_class": drug_class,
         "route": route,
         "price_egp": float(price_egp) if price_egp is not None else None,
         "uses_ar": uses_ar,
+        "clinical_reference_source": ref["clinical_reference_source"],
+        "disclaimer": MEDICAL_DISCLAIMER_AR,
         "source": "egyptian_drugs",
     }
 
@@ -718,7 +994,19 @@ def get_medicine_details(ocr_candidates: list, threshold: float = EG_DRUG_MATCH_
         "alternatives": details["alternatives"],
         "warnings": details["warnings"],
     }
-    for opt_key in ("brand_name_ar", "manufacturer", "drug_class", "route", "price_egp", "uses_ar"):
+    for opt_key in (
+        "brand_name_ar",
+        "manufacturer",
+        "drug_class",
+        "route",
+        "price_egp",
+        "uses_ar",
+        "eg_alternatives",
+        "clinical_reference_source",
+        "indications",
+        "dosages",
+        "disclaimer",
+    ):
         if opt_key in details:
             result[opt_key] = details[opt_key]
     return result
