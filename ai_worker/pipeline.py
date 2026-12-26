@@ -828,16 +828,93 @@ def _fetch_eg_drug_details_postgres(dsn: str, drug_id: int) -> dict | None:
     }
 
 
+def _find_eg_alternatives_by_ingredients_postgres(
+    cur,
+    ingredients: list[dict],
+    target_route: str = "",
+    limit: int = 10,
+) -> list[dict]:
+    if not ingredients:
+        return []
+    terms: list[str] = []
+    seen_terms: set[str] = set()
+    for ing in ingredients:
+        name = (ing.get("name") or "").strip()
+        for grp in parse_active_ingredients(name):
+            for term in grp:
+                if term not in seen_terms:
+                    seen_terms.add(term)
+                    terms.append(term)
+    if not terms:
+        return []
+
+    like_patterns = [f"%{t}%" for t in terms[:6]]
+    cur.execute(
+        """
+        SELECT DISTINCT ON (trade_name_en)
+               trade_name_en, trade_name_ar, manufacturer,
+               price_egp, active_ingredient, COALESCE(route, '')
+        FROM drugs
+        WHERE active_ingredient IS NOT NULL AND active_ingredient <> ''
+          AND trade_name_en IS NOT NULL AND trade_name_en <> ''
+          AND LOWER(active_ingredient) LIKE ANY(%s)
+        ORDER BY trade_name_en, price_egp ASC NULLS LAST
+        LIMIT 200
+        """,
+        (like_patterns,),
+    )
+    alt_rows = cur.fetchall()
+    norm_route = (target_route or "").strip().upper()
+    alt_rows.sort(
+        key=lambda r: (
+            0 if (norm_route and norm_route in r[5].strip().upper()) else 1,
+            r[3] is None,
+            float(r[3]) if r[3] is not None else 0.0,
+            r[0],
+        )
+    )
+    results: list[dict] = []
+    for r in alt_rows[:limit]:
+        results.append(
+            {
+                "trade_name_en": r[0],
+                "trade_name_ar": r[1],
+                "manufacturer": r[2],
+                "price_egp": float(r[3]) if r[3] is not None else None,
+                "active_ingredient": r[4],
+                "route": r[5],
+            }
+        )
+    return results
+
+
 def _fetch_medicine_details_postgres(dsn: str, best_med_id: int) -> dict | None:
     with _connect_postgres(dsn) as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT id, brand_name, dosage_form, warnings FROM medicines WHERE id = %s",
+                """
+                SELECT id, brand_name, COALESCE(dosage_form, ''), COALESCE(route, ''),
+                       COALESCE(manufacturer, ''), COALESCE(indications, ''),
+                       COALESCE(warnings, ''), COALESCE(source, 'OpenFDA')
+                FROM medicines
+                WHERE id = %s
+                """,
                 (best_med_id,),
             )
             med_row = cur.fetchone()
             if not med_row:
                 return None
+
+            (
+                _mid,
+                brand_name,
+                dosage_form,
+                route,
+                manufacturer,
+                indications,
+                warnings,
+                med_source,
+            ) = med_row
 
             cur.execute(
                 """
@@ -854,9 +931,10 @@ def _fetch_medicine_details_postgres(dsn: str, best_med_id: int) -> dict | None:
 
             cur.execute(
                 """
-                SELECT age_category, age_description, instruction, max_daily_dose
+                SELECT age_category, COALESCE(age_description, ''), instruction, COALESCE(max_daily_dose, '')
                 FROM dosages
                 WHERE medicine_id = %s
+                ORDER BY id ASC
                 """,
                 (best_med_id,),
             )
@@ -884,14 +962,34 @@ def _fetch_medicine_details_postgres(dsn: str, best_med_id: int) -> dict | None:
                 )
                 alternatives = [{"brand_name": r[0], "dosage_form": r[1]} for r in cur.fetchall()]
 
+            eg_alternatives = _find_eg_alternatives_by_ingredients_postgres(cur, ingredients, route)
+
+    def _db_conn_factory():
+        return _connect_postgres(dsn)
+
+    indications_ar = translate_to_arabic(indications, _db_conn_factory) if indications else ""
+    warnings_ar = translate_to_arabic(warnings, _db_conn_factory) if warnings else ""
+    dosages_ar = translate_dosages_to_arabic(dosages, _db_conn_factory) if dosages else []
+
     return {
-        "brand_name": med_row[1],
-        "dosage_form": med_row[2],
-        "warnings": med_row[3],
+        "brand_name": brand_name,
+        "dosage_form": dosage_form,
+        "route": route,
+        "manufacturer": manufacturer,
+        "indications": indications,
+        "indications_ar": indications_ar,
+        "warnings": warnings,
+        "warnings_ar": warnings_ar,
         "active_ingredients": ingredients,
         "dosages_by_age": dosages,
+        "dosages": dosages,
+        "dosages_ar": dosages_ar,
         "alternatives": alternatives,
-        "source": "medicines",
+        "eg_alternatives": eg_alternatives,
+        "clinical_reference_source": "openfda_exact" if (indications or warnings or dosages) else "none",
+        "translation_note": TRANSLATION_NOTE_AR if (indications_ar or warnings_ar or dosages_ar) else "",
+        "disclaimer": MEDICAL_DISCLAIMER_AR,
+        "source": med_source or "OpenFDA",
     }
 
 
@@ -945,14 +1043,30 @@ def _fetch_medicine_details_sqlite(best_med_id: int) -> dict | None:
     finally:
         conn.close()
 
+    indications = med_info.get("indications") or ""
+    warnings = med_info.get("warnings") or ""
+    indications_ar = translate_to_arabic(indications) if indications else ""
+    warnings_ar = translate_to_arabic(warnings) if warnings else ""
+    dosages_ar = translate_dosages_to_arabic(dosages) if dosages else []
+
     return {
         "brand_name": med_info["brand_name"],
         "dosage_form": med_info["dosage_form"],
-        "warnings": med_info["warnings"],
+        "route": med_info.get("route") or "",
+        "manufacturer": med_info.get("manufacturer") or "",
+        "indications": indications,
+        "indications_ar": indications_ar,
+        "warnings": warnings,
+        "warnings_ar": warnings_ar,
         "active_ingredients": ingredients,
         "dosages_by_age": dosages,
+        "dosages": dosages,
+        "dosages_ar": dosages_ar,
         "alternatives": alternatives,
-        "source": "medicines",
+        "clinical_reference_source": "openfda_exact" if (indications or warnings or dosages) else "none",
+        "translation_note": TRANSLATION_NOTE_AR if (indications_ar or warnings_ar or dosages_ar) else "",
+        "disclaimer": MEDICAL_DISCLAIMER_AR,
+        "source": med_info.get("source") or "OpenFDA",
     }
 
 

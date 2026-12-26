@@ -108,16 +108,65 @@ func (s *scanService) Analyze(
 				if lookupErr != nil && !errors.Is(lookupErr, domain.ErrNotFound) {
 					slog.Warn("failed enriching matched medicine from DB", "brand_name", aiResp.Medicine.BrandName, "error", lookupErr)
 				}
+				dosages := aiResp.Medicine.DosagesByAge
+				if len(dosages) == 0 && len(aiResp.Medicine.Dosages) > 0 {
+					dosages = aiResp.Medicine.Dosages
+				}
 				medicineDetail = &domain.MedicineDetail{
 					Medicine: domain.Medicine{
-						BrandName:  aiResp.Medicine.BrandName,
-						DosageForm: aiResp.Medicine.DosageForm,
-						Warnings:   aiResp.Medicine.Warnings,
+						BrandName:    aiResp.Medicine.BrandName,
+						DosageForm:   aiResp.Medicine.DosageForm,
+						Route:        aiResp.Medicine.Route,
+						Manufacturer: aiResp.Medicine.Manufacturer,
+						Indications:  aiResp.Medicine.Indications,
+						Warnings:     aiResp.Medicine.Warnings,
+						Source:       aiResp.Medicine.Source,
 					},
 					ActiveIngredients: aiResp.Medicine.ActiveIngredients,
-					DosagesByAge:      aiResp.Medicine.DosagesByAge,
+					DosagesByAge:      dosages,
+					Dosages:           dosages,
 					Alternatives:      aiResp.Medicine.Alternatives,
 				}
+			}
+
+			// Always forward translation & Egyptian enrichment fields regardless of source.
+			if medicineDetail.BrandNameAR == "" {
+				medicineDetail.BrandNameAR = aiResp.Medicine.BrandNameAR
+			}
+			if medicineDetail.DrugClass == "" {
+				medicineDetail.DrugClass = aiResp.Medicine.DrugClass
+			}
+			if medicineDetail.PriceEGP == nil {
+				medicineDetail.PriceEGP = aiResp.Medicine.PriceEGP
+			}
+			if medicineDetail.UsesAR == "" {
+				medicineDetail.UsesAR = aiResp.Medicine.UsesAR
+			}
+			if medicineDetail.IndicationsAR == "" {
+				medicineDetail.IndicationsAR = aiResp.Medicine.IndicationsAR
+			}
+			if medicineDetail.WarningsAR == "" {
+				medicineDetail.WarningsAR = aiResp.Medicine.WarningsAR
+			}
+			if len(medicineDetail.DosagesAR) == 0 && len(aiResp.Medicine.DosagesAR) > 0 {
+				medicineDetail.DosagesAR = aiResp.Medicine.DosagesAR
+			}
+			if len(medicineDetail.Dosages) == 0 && len(aiResp.Medicine.Dosages) > 0 {
+				medicineDetail.Dosages = aiResp.Medicine.Dosages
+			} else if len(medicineDetail.Dosages) == 0 && len(medicineDetail.DosagesByAge) > 0 {
+				medicineDetail.Dosages = medicineDetail.DosagesByAge
+			}
+			if len(medicineDetail.EgAlternatives) == 0 && len(aiResp.Medicine.EgAlternatives) > 0 {
+				medicineDetail.EgAlternatives = aiResp.Medicine.EgAlternatives
+			}
+			if medicineDetail.ClinicalReferenceSource == "" {
+				medicineDetail.ClinicalReferenceSource = aiResp.Medicine.ClinicalReferenceSource
+			}
+			if medicineDetail.TranslationNote == "" {
+				medicineDetail.TranslationNote = aiResp.Medicine.TranslationNote
+			}
+			if medicineDetail.Disclaimer == "" {
+				medicineDetail.Disclaimer = aiResp.Medicine.Disclaimer
 			}
 		}
 	} else {
