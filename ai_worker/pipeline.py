@@ -339,14 +339,19 @@ def _fetch_openfda_reference_postgres(cur, raw_active_ingredient: str | None) ->
     ing_warnings: list[str] = []
     ing_dosages: list[dict] = []
     for grp, grp_ids in zip(groups, matched_group_ids):
-        label = grp[0].title()
+        ing_label = grp[0].title()
         cur.execute(
             """
-            SELECT m.id, COALESCE(m.indications, ''), COALESCE(m.warnings, '')
+            SELECT m.id,
+                   COALESCE(m.brand_name, ''),
+                   COALESCE(m.indications, ''),
+                   COALESCE(m.warnings, ''),
+                   (SELECT COUNT(*) FROM medicine_ingredients mi2 WHERE mi2.medicine_id = m.id) AS total_ing_count
             FROM medicines m
             JOIN medicine_ingredients mi ON mi.medicine_id = m.id
             WHERE mi.ingredient_id = ANY(%s)
             ORDER BY
+                CASE WHEN (SELECT COUNT(*) FROM medicine_ingredients mi2 WHERE mi2.medicine_id = m.id) = 1 THEN 0 ELSE 1 END,
                 (SELECT COUNT(*) FROM medicine_ingredients mi2 WHERE mi2.medicine_id = m.id) ASC,
                 CASE WHEN COALESCE(m.indications, '') <> '' THEN 0 ELSE 1 END,
                 CASE WHEN COALESCE(m.warnings, '') <> '' THEN 0 ELSE 1 END,
@@ -358,11 +363,12 @@ def _fetch_openfda_reference_postgres(cur, raw_active_ingredient: str | None) ->
         ref_row = cur.fetchone()
         if not ref_row:
             continue
-        med_id, ind, warn = ref_row
+        med_id, ref_brand, ind, warn, total_ing_count = ref_row
+        snippet_label = ing_label if total_ing_count == 1 else f"Ref: {ref_brand or ing_label}"
         if ind:
-            ing_indications.append(f"[{label}] {ind}")
+            ing_indications.append(f"[{snippet_label}] {ind}")
         if warn:
-            ing_warnings.append(f"[{label}] {warn}")
+            ing_warnings.append(f"[{snippet_label}] {warn}")
         cur.execute(
             """
             SELECT age_category, COALESCE(age_description, ''), instruction, COALESCE(max_daily_dose, '')
@@ -377,7 +383,7 @@ def _fetch_openfda_reference_postgres(cur, raw_active_ingredient: str | None) ->
             ing_dosages.append(
                 {
                     "age_category": r[0],
-                    "age_description": f"{label} — {r[1]}" if r[1] else label,
+                    "age_description": f"{snippet_label} — {r[1]}" if r[1] else snippet_label,
                     "instruction": r[2],
                     "max_daily_dose": r[3],
                 }
@@ -715,22 +721,31 @@ def _fetch_eg_drug_details_postgres(dsn: str, drug_id: int) -> dict | None:
             eg_alternatives = []
             alternatives = []
             if active_ingredient:
+                target_route = (route or "").strip().upper()
                 cur.execute(
                     """
                     SELECT DISTINCT ON (trade_name_en)
                            trade_name_en, trade_name_ar, manufacturer,
-                           price_egp, active_ingredient, COALESCE(drug_class, '')
+                           price_egp, active_ingredient, COALESCE(drug_class, ''),
+                           COALESCE(route, '')
                     FROM drugs
                     WHERE UPPER(TRIM(active_ingredient)) = UPPER(TRIM(%s))
                       AND id <> %s
                       AND trade_name_en IS NOT NULL AND trade_name_en <> ''
                     ORDER BY trade_name_en, price_egp ASC NULLS LAST
-                    LIMIT 40
+                    LIMIT 200
                     """,
                     (active_ingredient, drug_id),
                 )
                 alt_rows = cur.fetchall()
-                alt_rows.sort(key=lambda r: (r[3] is None, float(r[3]) if r[3] is not None else 0.0, r[0]))
+                alt_rows.sort(
+                    key=lambda r: (
+                        0 if (target_route and r[6].strip().upper() == target_route) else 1,
+                        r[3] is None,
+                        float(r[3]) if r[3] is not None else 0.0,
+                        r[0],
+                    )
+                )
                 for r in alt_rows[:10]:
                     alt_price = float(r[3]) if r[3] is not None else None
                     eg_alternatives.append(
@@ -740,9 +755,10 @@ def _fetch_eg_drug_details_postgres(dsn: str, drug_id: int) -> dict | None:
                             "manufacturer": r[2],
                             "price_egp": alt_price,
                             "active_ingredient": r[4],
+                            "route": r[6],
                         }
                     )
-                    alternatives.append({"brand_name": r[0], "dosage_form": r[5]})
+                    alternatives.append({"brand_name": r[0], "dosage_form": r[6] or r[5]})
 
             ref = _fetch_openfda_reference_postgres(cur, active_ingredient)
 
